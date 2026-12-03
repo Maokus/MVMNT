@@ -36,3 +36,42 @@
 .acknowledgements-boxes section ul li a {
     @apply text-blue-400 hover:underline;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+    .acknowledgements-boxes .beta-testers-list--scrolling:not(:has(a:focus-visible)) {
+        position: relative;
+        height: 6rem;
+        overflow: clip;
+    }
+
+    .acknowledgements-boxes .beta-testers-list--scrolling:not(:has(a:focus-visible)) > li {
+        position: absolute;
+        inset: 0 0 auto;
+        display: flex;
+        align-items: center;
+        height: 2rem;
+        margin: 0;
+        animation: beta-testers-scroll calc(var(--beta-tester-count) * 2s) linear infinite;
+        animation-delay: calc((var(--beta-tester-index) + 1 - var(--beta-tester-count)) * 2s);
+    }
+
+    .acknowledgements-boxes .beta-testers-list--scrolling:hover:not(:has(a:focus-visible)) > li {
+        animation-play-state: paused;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .beta-testers-toggle {
+        display: none;
+    }
+}
+
+@keyframes beta-testers-scroll {
+    from {
+        transform: translateY(calc((var(--beta-tester-count) - 1) * 100%));
+    }
+
+    to {
+        transform: translateY(-100%);
+    }
+}

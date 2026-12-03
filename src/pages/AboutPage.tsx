@@ -11,6 +11,64 @@ const channelLabels = {
     stable: 'Stable',
 } as const;
 
+const betaTesters: { name: string; href?: string }[] = [
+    { name: 'Sunnexo', href: 'https://www.youtube.com/sunnexo' },
+    { name: 'Djeb', href: 'https://www.youtube.com/@djebrayass' },
+    { name: '2L&L', href: 'https://www.youtube.com/@2L3L' },
+    { name: 'Weivblank' },
+    { name: 'Tnky' },
+    { name: 'ivlayz' },
+    { name: 'joserizzal' },
+    { name: 'merlin' },
+    { name: 'marujirushi' },
+    { name: 'codersmusic' },
+    { name: 'yuuntal' },
+    { name: 'etanh' },
+    { name: 'dopegamer_129' },
+].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+
+const betaTesterInitials = [...new Set(betaTesters.map(({ name }) => name[0].toLowerCase()))].filter((initial) =>
+    /^[a-z]$/.test(initial)
+);
+
+function BetaTesterCredits() {
+    const [testers] = React.useState(() => {
+        const initial = betaTesterInitials[Math.floor(Math.random() * betaTesterInitials.length)];
+        const start = betaTesters.findIndex(({ name }) => name[0].toLowerCase() === initial);
+        return [...betaTesters.slice(start), ...betaTesters.slice(0, start)];
+    });
+    const [showFullList, setShowFullList] = React.useState(false);
+
+    return (
+        <section aria-labelledby="beta-testers-heading">
+            <h3 id="beta-testers-heading">Beta testers</h3>
+            <ul
+                className={showFullList ? 'beta-testers-list' : 'beta-testers-list beta-testers-list--scrolling'}
+                style={{ '--beta-tester-count': testers.length } as React.CSSProperties}
+            >
+                {testers.map(({ name, href }, index) => (
+                    <li key={name} style={{ '--beta-tester-index': index } as React.CSSProperties}>
+                        {href ? (
+                            <a href={href} target="_blank" rel="noopener noreferrer">
+                                {name}
+                            </a>
+                        ) : (
+                            name
+                        )}
+                    </li>
+                ))}
+            </ul>
+            <button
+                type="button"
+                className="beta-testers-toggle mt-2 text-xs text-neutral-400 underline hover:text-neutral-200"
+                onClick={() => setShowFullList((show) => !show)}
+            >
+                {showFullList ? 'Resume scrolling' : 'Show full list'}
+            </button>
+        </section>
+    );
+}
+
 function updatePolicy(buildInfo: BuildInfo): string {
     if (buildInfo.channel === 'development') return 'Development build — update checks disabled.';
     if (buildInfo.channel === 'nightly') return 'Testing build — install newer testing artifacts manually.';
@@ -101,33 +159,13 @@ const AboutPage: React.FC = () => {
                                     </a>{' '}
                                     made some icons for the elements panel :)
                                 </li>
+                                <li>
+                                    yuuntal made the modular layout system that lets you dock, stack, and resize panels
+                                    around the workspace :D
+                                </li>
                             </ul>
                         </section>
-                        <section>
-                            <h3>Beta testers</h3>
-                            <ul>
-                                <li>
-                                    <a href="https://www.youtube.com/sunnexo" target="_blank">
-                                        Sunnexo
-                                    </a>
-                                </li>
-                                <li>
-                                    <a href="https://www.youtube.com/@djebrayass" target="_blank">
-                                        Djeb
-                                    </a>
-                                </li>
-                                <li>
-                                    <a href="https://www.youtube.com/@2L3L" target="_blank">
-                                        2L&L
-                                    </a>
-                                </li>
-                                <li>Weivblank</li>
-                                <li>Tnky</li>
-                                <li>ivlayz</li>
-                                <li>joserizzal</li>
-                                <li>merlin</li>
-                            </ul>
-                        </section>
+                        <BetaTesterCredits />
                         <section>
                             <h3>Supporters</h3>
                             <ul>

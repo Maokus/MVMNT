@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AboutPage from '../AboutPage';
@@ -71,6 +71,55 @@ describe('version pages', () => {
         expect(screen.getByText('Stable')).toBeInTheDocument();
         expect(screen.getByText('61ed441360d49f9647c975afed40ef920c2c93b4')).toBeInTheDocument();
         expect(screen.getByText(/updates are downloaded manually/i)).toBeInTheDocument();
+    });
+
+    it('starts credits at a randomly selected initial and keeps alphabetical order through the wrap', async () => {
+        const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        const openAbout = () =>
+            render(
+                <MemoryRouter>
+                    <AboutPage />
+                </MemoryRouter>
+            );
+
+        try {
+            const firstVisit = openAbout();
+            const credits = within(screen.getByRole('region', { name: 'Beta testers' }));
+            expect(credits.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+                'marujirushi',
+                'merlin',
+                'Sunnexo',
+                'Tnky',
+                'Weivblank',
+                'yuuntal',
+                '2L&L',
+                'codersmusic',
+                'Djeb',
+                'dopegamer_129',
+                'etanh',
+                'ivlayz',
+                'joserizzal',
+            ]);
+            expect(screen.getByText(/yuuntal made the modular layout system/)).toBeInTheDocument();
+            expect(credits.getByRole('link', { name: 'Djeb' })).toHaveAttribute(
+                'href',
+                'https://www.youtube.com/@djebrayass'
+            );
+
+            fireEvent.click(credits.getByRole('button', { name: 'Show full list' }));
+            expect(credits.getByRole('list')).not.toHaveClass('beta-testers-list--scrolling');
+            fireEvent.click(credits.getByRole('button', { name: 'Resume scrolling' }));
+            expect(credits.getByRole('list')).toHaveClass('beta-testers-list--scrolling');
+            expect(credits.getAllByRole('listitem')[0]).toHaveTextContent('marujirushi');
+            firstVisit.unmount();
+
+            random.mockReturnValue(0.99);
+            openAbout();
+            const reopenedCredits = within(screen.getByRole('region', { name: 'Beta testers' }));
+            await waitFor(() => expect(reopenedCredits.getAllByRole('listitem')[0]).toHaveTextContent('yuuntal'));
+        } finally {
+            random.mockRestore();
+        }
     });
 
     it('shows the packaged nightly channel when renderer metadata says stable', async () => {
