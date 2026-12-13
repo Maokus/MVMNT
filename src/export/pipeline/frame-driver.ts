@@ -7,8 +7,10 @@ export function beginExportSurface(
     height: number,
     transparent: boolean
 ): () => void {
-    const originalWidth = canvas.width;
-    const originalHeight = canvas.height;
+    //
+    const originalWidth = Number(canvas.dataset?.stageWidth) || canvas.width;
+    const originalHeight = Number(canvas.dataset?.stageHeight) || canvas.height;
+    renderer.setExportMode?.(true);
     canvas.width = width;
     canvas.height = height;
     renderer.resize(width, height);
@@ -18,6 +20,7 @@ export function beginExportSurface(
         canvas.width = originalWidth;
         canvas.height = originalHeight;
         renderer.resize(originalWidth, originalHeight);
+        renderer.setExportMode?.(false);
     };
 }
 

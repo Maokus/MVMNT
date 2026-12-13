@@ -49,7 +49,9 @@ const HomePage: React.FC = () => {
         writeStoredImportPayload(bytes);
         if (options.newDocument) sessionStorage.removeItem(PENDING_DESKTOP_NAME_KEY);
         else sessionStorage.setItem(PENDING_DESKTOP_NAME_KEY, name);
-        navigate('/workspace', { state: { importScene: true, newDocument: options.newDocument } });
+        navigate('/workspace', {
+            state: { importScene: true, newDocument: options.newDocument, fromWelcome: true },
+        });
     };
 
     const handleNewDocument = async () => {
@@ -84,7 +86,7 @@ const HomePage: React.FC = () => {
             const result = await desktop.documents.open();
             if (stageDesktopProjectOpen(result)) {
                 stagePendingDocumentAnalytics({ source: 'file_picker' });
-                navigate('/workspace', { state: { importScene: true } });
+                navigate('/workspace', { state: { importScene: true, fromWelcome: true } });
             }
         } finally {
             setIsOpening(false);
@@ -127,7 +129,7 @@ const HomePage: React.FC = () => {
             const result = await desktop.documents.openRecent(index);
             if (stageDesktopProjectOpen(result)) {
                 stagePendingDocumentAnalytics({ source: 'recent_documents' });
-                navigate('/workspace', { state: { importScene: true } });
+                navigate('/workspace', { state: { importScene: true, fromWelcome: true } });
             } else setRecentFiles(await desktop.documents.listRecent());
         } finally {
             setIsOpening(false);

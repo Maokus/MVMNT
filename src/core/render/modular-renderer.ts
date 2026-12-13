@@ -16,13 +16,13 @@ export class ModularRenderer {
     render(ctx: CanvasRenderingContext2D, renderObjects: RenderObject[], config: any, currentTime: number) {
         this.perspectiveCompositor.beginFrame();
         if (config.transparent) {
-            ctx.clearRect(0, 0, config.canvas.width, config.canvas.height);
+            this.clearCanvas(ctx, ctx.canvas.width, ctx.canvas.height, null);
         } else {
             const first = renderObjects[0];
             const hasExplicitBg =
                 first && typeof first.fillColor !== 'undefined' && first.fillColor === config.backgroundColor;
             if (!renderObjects.length || !hasExplicitBg) {
-                this.clearCanvas(ctx, config.canvas.width, config.canvas.height, config.backgroundColor);
+                this.clearCanvas(ctx, ctx.canvas.width, ctx.canvas.height, config.backgroundColor);
             }
         }
         try {
@@ -62,9 +62,17 @@ export class ModularRenderer {
         renderResourceManager.clear();
     }
 
-    clearCanvas(ctx: CanvasRenderingContext2D, width: number, height: number, backgroundColor: string) {
-        ctx.fillStyle = backgroundColor;
-        ctx.fillRect(0, 0, width, height);
+    clearCanvas(ctx: CanvasRenderingContext2D, width: number, height: number, backgroundColor: string | null) {
+        // clear in device space so a scaled preview still covers the canvas.
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (backgroundColor == null) {
+            ctx.clearRect(0, 0, width, height);
+        } else {
+            ctx.fillStyle = backgroundColor;
+            ctx.fillRect(0, 0, width, height);
+        }
+        ctx.restore();
     }
 
     renderFrame(ctx: CanvasRenderingContext2D, renderObjects: RenderObject[], config: any, timestamp: number) {

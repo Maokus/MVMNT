@@ -14,15 +14,15 @@ const TransportControls: React.FC = () => {
     const seekTick = useTimelineStore((s) => s.seekTick);
     const playbackRange = useTimelineStore((s) => s.playbackRange);
     const beatsPerBar = useTimelineStore((s) => s.timeline.beatsPerBar);
-    const currentTick = useTimelineStore((s) => s.timeline.currentTick);
     const startTick = playbackRange?.startTick ?? view.startTick;
+    const stepTick = (delta: number) => seekTick(Math.max(0, useTimelineStore.getState().timeline.currentTick + delta));
 
     return (
         <div className="transport flex items-center gap-2 text-sm">
             <Button
                 variant="transport"
                 size="full"
-                onClick={() => seekTick(Math.max(0, currentTick - 1))}
+                onClick={() => stepTick(-1)}
                 aria-label="Step back one tick"
                 title="Step back one tick (Ctrl/Cmd+Left)"
             >
@@ -56,7 +56,7 @@ const TransportControls: React.FC = () => {
             <Button
                 variant="transport"
                 size="full"
-                onClick={() => seekTick(currentTick + 1)}
+                onClick={() => stepTick(1)}
                 aria-label="Step forward one tick"
                 title="Step forward one tick (Ctrl/Cmd+Right)"
             >

@@ -299,6 +299,8 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem('mvmnt.desktop.recovery-state', 'dirty');
         let disposed = false;
         const saveRecovery = async () => {
+            // autosave can spike memory while previewing, so wait until playback stops
+            if (useTimelineStore.getState().transport.isPlaying) return;
             const state = recoveryState.current;
             flushProjectTime();
             const revision = useDocumentRevisionStore.getState().captureRevision();

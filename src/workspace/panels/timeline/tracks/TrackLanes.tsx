@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTimelineStore } from '@state/timelineStore';
 import { useSelectionStore } from '@state/selectionStore';
 import { useTickScale } from '../hooks/useTickScale';
@@ -26,6 +26,18 @@ type Props = {
     activeTab: 'clips' | 'automation';
 };
 
+/** Only the playhead subscribes to playback ticks; lane content stays mounted between ticks. */
+const TrackPlayhead = React.memo(function TrackPlayhead({ width }: { width: number }) {
+    const currentTick = useTimelineStore((s) => s.timeline.currentTick);
+    const { toX } = useTickScale();
+    return (
+        <div
+            className="absolute top-0 bottom-0 w-0 border-l border-red-400 pointer-events-none"
+            style={{ left: toX(currentTick, width) }}
+        />
+    );
+});
+
 const TrackLanes: React.FC<Props> = ({ trackIds, activeTab }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [width, setWidth] = useState(0);
@@ -34,7 +46,6 @@ const TrackLanes: React.FC<Props> = ({ trackIds, activeTab }) => {
     const snapTicks = useSnapTicks();
     const addMidiTrack = useTimelineStore((s) => s.addMidiTrack);
     const addAudioTrack = useTimelineStore((s) => s.addAudioTrack);
-    const currentTick = useTimelineStore((s) => s.timeline.currentTick);
     const tempoEnabled = useTimelineStore((s) => !!s.timeline.tempoAutomation?.enabled);
     const tempoLaneVisible = useTimelineStore((s) => s.timeline.tempoAutomation?.laneVisible !== false);
     const rowHeight = useTimelineStore((s) => s.rowHeight);
@@ -43,7 +54,14 @@ const TrackLanes: React.FC<Props> = ({ trackIds, activeTab }) => {
     const clipTimelineSelection = useSelectionStore((s) => s.clipTimelineSelection);
     const midiTracks = useTimelineStore((s) => s.tracks);
     const audioCache = useTimelineStore((s) => s.audioCache);
-    const timelineTiming = useTimelineStore((s) => s.timeline);
+    const globalBpm = useTimelineStore((s) => s.timeline.globalBpm);
+    const beatsPerBar = useTimelineStore((s) => s.timeline.beatsPerBar);
+    const masterTempoMap = useTimelineStore((s) => s.timeline.masterTempoMap);
+    const timeSignature = useTimelineStore((s) => s.timeline.timeSignature);
+    const timelineTiming = useMemo(
+        () => ({ globalBpm, beatsPerBar, masterTempoMap, timeSignature }),
+        [globalBpm, beatsPerBar, masterTempoMap, timeSignature]
+    );
 
     useEffect(() => {
         const handleDesktopDrop = (event: Event) => {
@@ -106,7 +124,6 @@ const TrackLanes: React.FC<Props> = ({ trackIds, activeTab }) => {
     }, []);
 
     const effectiveHeight = Math.max(lanesHeight, containerHeight);
-    const playheadX = toX(currentTick, Math.max(1, width));
 
     // Compute selection overlay entries (one per row segment)
     type OverlayEntry =
@@ -411,10 +428,7 @@ const TrackLanes: React.FC<Props> = ({ trackIds, activeTab }) => {
                 </div>
             )}
 
-            <div
-                className="absolute top-0 bottom-0 w-0 border-l border-red-400 pointer-events-none"
-                style={{ left: playheadX }}
-            />
+            <TrackPlayhead width={w} />
 
             {activeTab === 'clips' && marquee && (
                 <div

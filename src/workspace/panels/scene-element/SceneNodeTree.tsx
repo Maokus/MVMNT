@@ -1,5 +1,5 @@
 import { SceneGroupViewMenu } from '@workspace/components/SceneGroupViewMenu';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     FaChevronDown,
     FaChevronRight,
@@ -15,7 +15,7 @@ import {
     FaTrash,
     FaUnlock,
 } from 'react-icons/fa';
-import { useSceneSelection } from '@context/SceneSelectionContext';
+import { useSceneTreeActions } from '@context/SceneSelectionContext';
 import { dispatchSceneCommand } from '@state/scene';
 import { useSceneStore } from '@state/sceneStore';
 import { sceneElementRegistry } from '@core/scene/registry';
@@ -65,23 +65,31 @@ export function resolveTreeDropTarget(
     return { parentId: node.parentId, targetIndex: canonicalIndex + (position === 'before' ? 1 : 0) };
 }
 
-function visibleRows(graph: SceneGraphState, expanded: Record<string, boolean>): string[] {
-    const root = graph.nodesById[graph.rootId];
-    if (!root || !('children' in root)) return [];
-    const result: string[] = [];
-    const stack = [...root.children];
-    while (stack.length) {
-        const id = stack.pop()!;
-        const node = graph.nodesById[id];
-        if (!node) continue;
-        result.push(id);
-        if (node.kind === 'group' && expanded[id] !== false) stack.push(...node.children);
-    }
-    return result;
+interface FlatTreeRow {
+    nodeId: string;
+    node: SceneNode;
+    siblingIds: string[];
+    depth: number;
 }
 
-function hasSelectedDescendant(graph: SceneGraphState, nodeId: string, selected: readonly string[]) {
-    return selected.some((id) => isNodeAncestor(graph, nodeId, id));
+const TREE_ROW_HEIGHT = 28;
+const TREE_OVERSCAN_ROWS = 8;
+
+function flattenVisibleRows(graph: SceneGraphState, expanded: Record<string, boolean>): FlatTreeRow[] {
+    const root = graph.nodesById[graph.rootId];
+    if (!root || !('children' in root)) return [];
+    const result: FlatTreeRow[] = [];
+    const walk = (ids: string[], depth: number) => {
+        for (let index = ids.length - 1; index >= 0; index -= 1) {
+            const id = ids[index];
+            const node = graph.nodesById[id];
+            if (!node) continue;
+            result.push({ nodeId: id, node, siblingIds: ids, depth });
+            if (node.kind === 'group' && expanded[id] !== false) walk(node.children, depth + 1);
+        }
+    };
+    walk(root.children, 0);
+    return result;
 }
 
 function groupAndDescendantIds(graph: SceneGraphState, groupId: string): string[] {
@@ -101,17 +109,25 @@ interface NodeRowProps {
     node: SceneNode;
     siblingIds: string[];
     depth: number;
+    /** Flat virtualized lists render descendants separately. */
+    renderChildren?: boolean;
 }
 
-export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
+function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: NodeRowProps) {
     const elementType = useSceneStore((state) =>
         node.kind === 'element' ? state.elements[node.elementId]?.type : undefined
     );
-    const selectedNodeIds = useSelectionStore((state) => state.selectedNodeIds);
-    const activeNodeId = useSelectionStore((state) => state.activeNodeId);
-    const expandedNodeIds = useSelectionStore((state) => state.expandedNodeIds);
-    const toggleNodeExpanded = useSelectionStore((state) => state.toggleNodeExpanded);
-    const setNodesExpanded = useSelectionStore((state) => state.setNodesExpanded);
+    const selected = useSelectionStore(useCallback((state) => state.selectedNodeIds.includes(node.id), [node.id]));
+    const active = useSelectionStore(useCallback((state) => state.activeNodeId === node.id, [node.id]));
+    const expandedNode = useSelectionStore(useCallback((state) => state.expandedNodeIds[node.id] !== false, [node.id]));
+    const descendantSelected = useSelectionStore(
+        useCallback(
+            (state) =>
+                node.kind === 'group' &&
+                state.selectedNodeIds.some((selectedId) => isNodeAncestor(graph, node.id, selectedId)),
+            [graph, node.id, node.kind]
+        )
+    );
     const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
     const [dropPosition, setDropPosition] = useState<DropPosition | null>(null);
     const [dropError, setDropError] = useState<string | null>(null);
@@ -127,7 +143,7 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
     const rowRef = useRef<HTMLDivElement>(null);
     const renameRef = useRef<HTMLInputElement>(null);
     const expandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const { selectNode, reparentSelectedNodes, updateElementId } = useSceneSelection();
+    const { selectNode, reparentSelectedNodes, updateElementId } = useSceneTreeActions();
     const rowLabel = node.kind === 'element' ? node.elementId : node.name;
     const elementName =
         node.kind === 'element' && elementType
@@ -141,10 +157,7 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
                   Boolean(sceneElementRegistry.getPluginId(elementType) || elementType.includes(':'))
               )
             : null;
-    const expanded = node.kind === 'group' && expandedNodeIds[node.id] !== false;
-    const selected = selectedNodeIds.includes(node.id);
-    const active = activeNodeId === node.id;
-    const descendantSelected = node.kind === 'group' && hasSelectedDescendant(graph, node.id, selectedNodeIds);
+    const expanded = node.kind === 'group' && expandedNode;
     const effectivelyLocked = isNodeEffectivelyLocked(graph, node.id);
     const inheritedLocked = effectivelyLocked && !node.localLocked;
 
@@ -230,7 +243,7 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
         }
         if (node.kind === 'group' && !expanded && ratio > 0.25 && ratio < 0.75 && !expandTimerRef.current) {
             expandTimerRef.current = setTimeout(() => {
-                toggleNodeExpanded(node.id);
+                useSelectionStore.getState().toggleNodeExpanded(node.id);
                 expandTimerRef.current = null;
             }, 600);
         }
@@ -312,9 +325,10 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
                         title="Ctrl/Cmd-click to expand or collapse this group and all descendants"
                         onClick={(event) => {
                             event.stopPropagation();
+                            const selection = useSelectionStore.getState();
                             if (event.metaKey || event.ctrlKey)
-                                setNodesExpanded(groupAndDescendantIds(graph, node.id), !expanded);
-                            else toggleNodeExpanded(node.id);
+                                selection.setNodesExpanded(groupAndDescendantIds(graph, node.id), !expanded);
+                            else selection.toggleNodeExpanded(node.id);
                         }}
                     >
                         {expanded ? <FaChevronDown /> : <FaChevronRight />}
@@ -380,7 +394,7 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
                     {effectivelyLocked ? <FaLock /> : <FaUnlock />}
                 </button>
             </div>
-            {node.kind === 'group' && expanded
+            {renderChildren && node.kind === 'group' && expanded
                 ? [...node.children]
                       .reverse()
                       .map((childId) => (
@@ -434,6 +448,8 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
     );
 }
 
+export const NodeRow = React.memo(NodeRowImpl);
+
 export function resolveTreeRowTarget(
     visible: readonly string[],
     activeNodeId: string | null,
@@ -458,12 +474,12 @@ export function SceneNodeTree() {
     const selectedNodeIds = useSelectionStore((state) => state.selectedNodeIds);
     const activeNodeId = useSelectionStore((state) => state.activeNodeId);
     const expandedNodeIds = useSelectionStore((state) => state.expandedNodeIds);
-    const { selectNode } = useSceneSelection();
-    const rows = useMemo(() => {
-        const root = graph.nodesById[graph.rootId];
-        return root && 'children' in root ? [...root.children].reverse() : [];
-    }, [graph]);
-    const visible = useMemo(() => visibleRows(graph, expandedNodeIds), [graph, expandedNodeIds]);
+    const { selectNode } = useSceneTreeActions();
+    const treeRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const [range, setRange] = useState({ start: 0, end: 40 });
+    const flatRows = useMemo(() => flattenVisibleRows(graph, expandedNodeIds), [graph, expandedNodeIds]);
+    const visible = useMemo(() => flatRows.map((row) => row.nodeId), [flatRows]);
     const normalized = normalizeNodeSelection(graph, selectedNodeIds);
     const parents = new Set(normalized.map((id) => graph.nodesById[id]?.parentId));
     const canGroup =
@@ -474,8 +490,81 @@ export function SceneNodeTree() {
         !isNodeEffectivelyLocked(graph, normalized[0]);
     const canEdit = normalized.length > 0 && normalized.every((id) => !isNodeEffectivelyLocked(graph, id));
 
-    const focusActive = () =>
-        requestAnimationFrame(() => document.querySelector<HTMLElement>('.scene-node-row.is-active')?.focus());
+    useLayoutEffect(() => {
+        const tree = treeRef.current;
+        const list = listRef.current;
+        if (!tree || !list) return;
+        const scroll = tree.closest('.inspector-elements-scroll') as HTMLElement | null;
+        const update = () => {
+            const scrollTop = scroll?.scrollTop ?? 0;
+            const viewportHeight = scroll?.clientHeight || 600;
+            const listTopInScroll =
+                list.getBoundingClientRect().top - (scroll ? scroll.getBoundingClientRect().top : 0) + scrollTop;
+            const listHeight = flatRows.length * TREE_ROW_HEIGHT;
+            if (scroll) {
+                // Collapsing groups can leave the scroll container past the new
+                // content end. Clamp it before deriving the visible slice.
+                const maxScrollTop = Math.max(0, listTopInScroll + listHeight - viewportHeight);
+                if (scroll.scrollTop > maxScrollTop) scroll.scrollTop = maxScrollTop;
+            }
+            const effectiveScrollTop = scroll?.scrollTop ?? scrollTop;
+            const visibleTop = Math.max(0, effectiveScrollTop - listTopInScroll);
+            const maxStart = Math.max(0, flatRows.length - 1);
+            const start = Math.min(
+                maxStart,
+                Math.max(0, Math.floor(visibleTop / TREE_ROW_HEIGHT) - TREE_OVERSCAN_ROWS)
+            );
+            const end = Math.min(
+                flatRows.length,
+                Math.max(start + 1, Math.ceil((visibleTop + viewportHeight) / TREE_ROW_HEIGHT) + TREE_OVERSCAN_ROWS)
+            );
+            setRange((previous) => (previous.start === start && previous.end === end ? previous : { start, end }));
+        };
+        update();
+        scroll?.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', update);
+        const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+        observer?.observe(scroll ?? tree);
+        return () => {
+            scroll?.removeEventListener('scroll', update);
+            window.removeEventListener('resize', update);
+            observer?.disconnect();
+        };
+    }, [flatRows.length]);
+
+    const scrollToRow = useCallback(
+        (nodeId: string) => {
+            const tree = treeRef.current;
+            const list = listRef.current;
+            if (!tree || !list) return;
+            const scroll = tree.closest('.inspector-elements-scroll') as HTMLElement | null;
+            if (!scroll) return;
+            const index = flatRows.findIndex((row) => row.nodeId === nodeId);
+            if (index < 0) return;
+            const listTop = list.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+            const rowTop = listTop + index * TREE_ROW_HEIGHT;
+            if (rowTop < scroll.scrollTop) {
+                scroll.scrollTop = rowTop;
+            } else if (rowTop + TREE_ROW_HEIGHT > scroll.scrollTop + scroll.clientHeight) {
+                scroll.scrollTop = rowTop + TREE_ROW_HEIGHT - scroll.clientHeight;
+            }
+        },
+        [flatRows]
+    );
+
+    const focusActive = useCallback(() => {
+        let attempts = 0;
+        const attempt = () => {
+            const element = document.querySelector<HTMLElement>('.scene-node-row.is-active');
+            if (element) {
+                element.focus();
+                return;
+            }
+            if (attempts++ < 2) requestAnimationFrame(attempt);
+        };
+        requestAnimationFrame(attempt);
+    }, []);
+
     const navigate = (event: React.KeyboardEvent) => {
         if (isTextEditingTarget(event.target)) return;
         const active = activeNodeId ? graph.nodesById[activeNodeId] : undefined;
@@ -494,20 +583,27 @@ export function SceneNodeTree() {
         }
         if (event.key === 'F2' && activeNodeId) {
             event.preventDefault();
-            document
-                .querySelector<HTMLElement>(`.scene-node-row.is-active`)
-                ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+            scrollToRow(activeNodeId);
+            requestAnimationFrame(() =>
+                requestAnimationFrame(() =>
+                    document
+                        .querySelector<HTMLElement>(`.scene-node-row.is-active`)
+                        ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+                )
+            );
             return;
         }
         if (target) {
             event.preventDefault();
             selectNode(target);
+            scrollToRow(target);
             focusActive();
         }
     };
 
     return (
         <div
+            ref={treeRef}
             className="scene-node-tree"
             role="tree"
             aria-label="Scene hierarchy"
@@ -575,16 +671,36 @@ export function SceneNodeTree() {
             <div className="scene-node-column-hint" aria-hidden="true">
                 <FaLayerGroup /> <span>Front</span>
             </div>
-            {rows.length === 0 ? <div className="no-selection">No elements in scene</div> : null}
-            {rows.map((nodeId) => (
-                <NodeRow
-                    key={nodeId}
-                    graph={graph}
-                    node={graph.nodesById[nodeId]}
-                    siblingIds={(graph.nodesById[graph.rootId] as Extract<SceneNode, { kind: 'root' }>).children}
-                    depth={0}
-                />
-            ))}
+            {flatRows.length === 0 ? <div className="no-selection">No elements in scene</div> : null}
+            <div
+                ref={listRef}
+                className="scene-node-virtual-list"
+                style={{ position: 'relative', height: flatRows.length * TREE_ROW_HEIGHT }}
+            >
+                {flatRows.slice(range.start, range.end).map((row, offset) => {
+                    const index = range.start + offset;
+                    return (
+                        <div
+                            key={row.nodeId}
+                            style={{
+                                position: 'absolute',
+                                top: index * TREE_ROW_HEIGHT,
+                                left: 0,
+                                right: 0,
+                                height: TREE_ROW_HEIGHT,
+                            }}
+                        >
+                            <NodeRow
+                                graph={graph}
+                                node={row.node}
+                                siblingIds={row.siblingIds}
+                                depth={row.depth}
+                                renderChildren={false}
+                            />
+                        </div>
+                    );
+                })}
+            </div>
         </div>
     );
 }

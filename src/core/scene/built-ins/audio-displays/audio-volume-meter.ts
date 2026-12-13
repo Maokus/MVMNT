@@ -36,6 +36,11 @@ const PEAK_FALL_RATE_DB_PER_SECOND = 12;
 
 const STEREO_GAP = 3;
 
+interface PeakHistoryCache {
+    signature: string;
+    levels: Map<number, number[]>;
+}
+
 function getChannelValue(readings: Float32Array | null, channelIndex: number): number {
     if (!readings || readings.length === 0) return 0;
     return readings[Math.min(channelIndex, readings.length - 1)] ?? 0;
@@ -64,6 +69,8 @@ const clampSmoothing: PropertyTransform<number, SceneElementInterface> = (value,
 };
 
 export class AudioVolumeMeterElement extends BoundSceneElement {
+    private peakHistoryCache: PeakHistoryCache | null = null;
+
     constructor(id: string = 'audioVolumeMeter', config: Record<string, unknown> = {}) {
         super('audioVolumeMeter', id, config);
     }
@@ -232,10 +239,35 @@ export class AudioVolumeMeterElement extends BoundSceneElement {
             const step = Math.max(1 / 60, history / 600);
             const first = Math.max(0, Math.ceil((_targetTime - history) / step));
             const last = Math.floor(_targetTime / step);
+            const metadata = audio.getChannelMetadata(props.audioTrackId as string);
+            const signature = [
+                props.audioTrackId,
+                metadata.ok ? metadata.value.sampleRate : 0,
+                channelMode,
+                meterMode,
+                smoothing,
+                hold,
+                minDb,
+                maxDb,
+                PEAK_FALL_RATE_DB_PER_SECOND,
+            ].join('|');
+            if (!this.peakHistoryCache || this.peakHistoryCache.signature !== signature) {
+                this.peakHistoryCache = { signature, levels: new Map() };
+            }
+            const cachedLevels = this.peakHistoryCache.levels;
+            // the grid is stable while time advances, so only new points need an audio read.
+            for (const index of cachedLevels.keys()) {
+                if (index < first || index > last) cachedLevels.delete(index);
+            }
             for (let index = first; index <= last && index < first + 600; index++) {
                 const seconds = index * step;
                 const decay = Math.max(0, _targetTime - seconds - hold) * PEAK_FALL_RATE_DB_PER_SECOND;
-                levels(readAt(seconds)).forEach((value, channel) => {
+                let values = cachedLevels.get(index);
+                if (!values) {
+                    values = levels(readAt(seconds));
+                    cachedLevels.set(index, values);
+                }
+                values.forEach((value, channel) => {
                     peaks[channel] = Math.max(peaks[channel], Math.min(maxDb, linearToDb(value)) - decay);
                 });
             }

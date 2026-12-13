@@ -32,8 +32,11 @@ export function findHandleUnderPoint(handles: any[], x: number, y: number) {
 export function getCanvasWorldPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number) {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    //
+    const stageWidth = Number(canvas.dataset?.stageWidth) || canvas.width;
+    const stageHeight = Number(canvas.dataset?.stageHeight) || canvas.height;
+    const scaleX = stageWidth / rect.width;
+    const scaleY = stageHeight / rect.height;
     const x = (clientX - rect.left) * scaleX;
     const y = (clientY - rect.top) * scaleY;
     return { x, y };

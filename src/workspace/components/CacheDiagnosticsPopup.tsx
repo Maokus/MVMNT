@@ -19,6 +19,7 @@ export const CacheDiagnosticsPopup: React.FC<{ presentationBlocked?: boolean }> 
     const dismissMissingPopup = useAudioDiagnosticsStore((state) => state.dismissMissingPopup);
     const regenerateAll = useAudioDiagnosticsStore((state) => state.regenerateAll);
     const diffs = useAudioDiagnosticsStore((state) => state.diffs);
+    const jobs = useAudioDiagnosticsStore((state) => state.jobs);
     const featureCacheStatus = useTimelineStore((state) => state.audioFeatureCacheStatus);
     const [calculationSourceIds, setCalculationSourceIds] = useState<string[]>([]);
     const hasSeenPendingRef = useRef(false);
@@ -32,6 +33,15 @@ export const CacheDiagnosticsPopup: React.FC<{ presentationBlocked?: boolean }> 
     );
     const isCalculating = calculationSourceIds.length > 0;
     const pendingStatuses = calculationStatuses.filter((status) => status.state === 'pending');
+    const activeJobSources = useMemo(
+        () =>
+            new Set(
+                jobs
+                    .filter((job) => job.status === 'queued' || job.status === 'running')
+                    .map((job) => job.audioSourceId)
+            ),
+        [jobs]
+    );
     const progress = pendingStatuses.length
         ? Math.round(
               (pendingStatuses.reduce((total, status) => total + (status.progress?.value ?? 0), 0) /
@@ -46,11 +56,12 @@ export const CacheDiagnosticsPopup: React.FC<{ presentationBlocked?: boolean }> 
             hasSeenPendingRef.current = true;
             return;
         }
-        if (hasSeenPendingRef.current) {
-            setCalculationSourceIds([]);
-            hasSeenPendingRef.current = false;
-        }
-    }, [isCalculating, pendingStatuses.length]);
+        // a fast calculation can finish without ever exposing a pending frame.
+        const waitingForJob = calculationSourceIds.some((sourceId) => activeJobSources.has(sourceId));
+        if (waitingForJob) return;
+        setCalculationSourceIds([]);
+        hasSeenPendingRef.current = false;
+    }, [isCalculating, pendingStatuses.length, calculationSourceIds, activeJobSources]);
 
     const handleDismiss = useCallback(() => {
         setCalculationSourceIds([]);

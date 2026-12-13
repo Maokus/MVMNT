@@ -438,6 +438,28 @@ describe('simplified audio scene elements', () => {
         }
     );
 
+    it('reuses peak-hold history while playback advances', () => {
+        let reads = 0;
+        vi.spyOn(builtInDefinition, 'getEnginePrivateContext').mockReturnValue(
+            makeCapabilityContext({
+                getRmsInWindow: () => {
+                    reads += 1;
+                    return new Float32Array([0.5, 0.5]);
+                },
+            })
+        );
+        const element = new AudioVolumeMeterElement('meter', {
+            audioTrackId: 'track-1',
+            channelMode: 'stereo',
+            peakHoldSec: 2,
+        });
+        element.buildRenderObjects({}, 2);
+        const firstFrameReads = reads;
+        element.buildRenderObjects({}, 2 + 1 / 60);
+        expect(firstFrameReads).toBeGreaterThan(100);
+        expect(reads - firstFrameReads).toBeLessThan(10);
+    });
+
     it('reduces neighboring peak windows to one min/max envelope bucket', () => {
         const sampleFeatureRange = vi.fn((args: any) => {
             const count = Math.round((args.endTime - args.startTime) / args.stepSec) + 1;

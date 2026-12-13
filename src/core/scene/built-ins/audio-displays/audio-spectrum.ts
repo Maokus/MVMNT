@@ -4,7 +4,8 @@ import {
     asTrimmedString,
     type PropertyTransform,
 } from '@core/scene/runtime/bound-scene-element';
-import { Arc, Poly, Rectangle, Text, type RenderObject } from '@core/render/render-objects';
+import { Arc, Poly, Rectangle, RenderObject, Text } from '@core/render/render-objects';
+import type { Bounds, RenderConfig } from '@core/render/render-objects/base';
 import type { EnhancedConfigSchema, SceneElementInterface } from '@core/scene/runtime/schema';
 import { applyOpacity } from '@utils/color';
 import { prop, insertElementConfig } from '@core/scene/runtime/schema-builders';
@@ -158,6 +159,34 @@ function applyTilt(values: number[], tilt: number): number[] {
 
 function applyGain(values: number[], gain: number): number[] {
     return values.map((value) => (value + 80) * gain - 80);
+}
+
+export class SpectrumBarBatch extends RenderObject {
+    constructor(
+        readonly values: number[],
+        private readonly width: number,
+        private readonly height: number,
+        private readonly barWidth: number,
+        private readonly gap: number,
+        private readonly thickness: number,
+        private readonly color: string
+    ) {
+        super(0, 0);
+    }
+
+    protected _renderSelf(ctx: CanvasRenderingContext2D, _config: RenderConfig, _currentTime: number): void {
+        const barWidth = Math.max(1, Math.min(this.barWidth - this.gap, this.thickness));
+        ctx.fillStyle = this.color;
+        for (let index = 0; index < this.values.length; index += 1) {
+            const barHeight = this.values[index] * this.height;
+            if (barHeight <= 0) continue;
+            ctx.fillRect(index * this.barWidth + this.gap * 0.5, this.height - barHeight, barWidth, barHeight);
+        }
+    }
+
+    protected _getSelfBounds(): Bounds {
+        return this._computeTransformedRectBounds(0, 0, this.width, this.height);
+    }
 }
 
 export class AudioSpectrumElement extends BoundSceneElement {
@@ -323,7 +352,7 @@ export class AudioSpectrumElement extends BoundSceneElement {
             smoothing: props.smoothing,
         });
         const sample = sampled?.ok ? sampled.value : null;
-        const rawValues = Array.isArray(sample?.value) ? [...sample.value] : [];
+        const rawValues = Array.isArray(sample?.value) ? sample.value : [];
         if (!rawValues.length) {
             return pushMessage('No spectrum data');
         }
@@ -360,14 +389,17 @@ export class AudioSpectrumElement extends BoundSceneElement {
         const drawColor = applyOpacity(props.color ?? DEFAULT_BAR_COLOR, props.opacity ?? 1);
 
         const renderBars = () => {
-            const barWidth = Math.max(1, Math.min(actualBarWidth - gap, shapeThickness));
-            normalized.forEach((ratio, index) => {
-                const x = binLeft(index) + gap * 0.5;
-                const barHeight = ratio * props.height;
-                const y = peakY(ratio);
-                const rect = new Rectangle(x, y, barWidth, barHeight, { fillColor: drawColor });
-                objects.push(rect);
-            });
+            objects.push(
+                new SpectrumBarBatch(
+                    normalized,
+                    props.width,
+                    props.height,
+                    actualBarWidth,
+                    gap,
+                    shapeThickness,
+                    drawColor
+                )
+            );
         };
 
         const renderLine = () => {

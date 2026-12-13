@@ -9,6 +9,7 @@ function fixture() {
         prepareFrame: vi.fn().mockResolvedValue(undefined),
         renderAtTime: vi.fn(),
         setTransparentMode: vi.fn(),
+        setExportMode: vi.fn(),
     };
     const environment: ExportEnvironment = {
         canvas,
@@ -87,5 +88,20 @@ describe('export frame driver', () => {
             [320, 180],
         ]);
         expect(renderer.setTransparentMode.mock.calls).toEqual([[true], [false]]);
+        expect(renderer.setExportMode.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it('restores the logical stage size when the preview backing store is smaller', async () => {
+        const { environment, plan, canvas, renderer } = fixture();
+        canvas.width = 685;
+        canvas.height = 386;
+        (canvas as any).dataset = { stageWidth: '1920', stageHeight: '1080' };
+
+        await withExportSurface(environment, plan, async () => {});
+
+        expect(renderer.resize.mock.calls).toEqual([
+            [100, 100],
+            [1920, 1080],
+        ]);
     });
 });

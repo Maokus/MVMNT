@@ -93,6 +93,11 @@ interface SceneSelectionContextType extends SceneSelectionState, SceneSelectionA
 
 const SceneSelectionContext = createContext<SceneSelectionContextType | undefined>(undefined);
 
+type SceneTreeActions = Pick<SceneSelectionActions, 'selectNode' | 'reparentSelectedNodes' | 'updateElementId'>;
+
+/** Stable action surface for the scene tree so selection changes do not re-render every row. */
+const SceneSelectionActionsContext = createContext<SceneTreeActions | undefined>(undefined);
+
 interface SelectedElementView {
     id: string;
     type: string;
@@ -126,6 +131,8 @@ export function SceneSelectionProvider({ children }: SceneSelectionProviderProps
     const selectionPivot = useSelectionStore((state) => state.selectionPivot);
     const editingContainerId = storeSelection.editingContainerId ?? graph.rootId;
     const selectedElementId = activeNodeId ? (elementIdByNodeId[activeNodeId] ?? null) : storeSelection.primaryId;
+    const selectedElementIdRef = useRef(selectedElementId);
+    selectedElementIdRef.current = selectedElementId;
 
     const selectedRecord = useSceneElementRecord(selectedElementId);
     const selectedBindings = useSceneStore(
@@ -744,17 +751,22 @@ export function SceneSelectionProvider({ children }: SceneSelectionProviderProps
                 alert('Failed to update element ID. Please try again.');
                 return false;
             }
-            if (selectedElementId === oldId) selectElement(newId);
+            if (selectedElementIdRef.current === oldId) selectElement(newId);
             if (visualizer?.invalidateRender) visualizer.invalidateRender();
             setPropertyPanelRefresh((prev) => prev + 1);
             return true;
         },
-        [runSceneCommand, visualizer, selectedElementId, selectElement]
+        [runSceneCommand, visualizer, selectElement]
     );
 
     const dismissTrackInputPopup = useCallback(() => {
         setTrackInputPopup(null);
     }, []);
+
+    const sceneTreeActions = useMemo<SceneTreeActions>(
+        () => ({ selectNode, reparentSelectedNodes, updateElementId }),
+        [selectNode, reparentSelectedNodes, updateElementId]
+    );
 
     const contextValue: SceneSelectionContextType = {
         selectedElementId,
@@ -800,8 +812,20 @@ export function SceneSelectionProvider({ children }: SceneSelectionProviderProps
         invalidateRender: visualizer?.invalidateRender,
     });
 
-    return <SceneSelectionContext.Provider value={contextValue}>{children}</SceneSelectionContext.Provider>;
+    return (
+        <SceneSelectionActionsContext.Provider value={sceneTreeActions}>
+            <SceneSelectionContext.Provider value={contextValue}>{children}</SceneSelectionContext.Provider>
+        </SceneSelectionActionsContext.Provider>
+    );
 }
+
+export const useSceneTreeActions = () => {
+    const context = useContext(SceneSelectionActionsContext);
+    if (context === undefined) {
+        throw new Error('useSceneTreeActions must be used within a SceneSelectionProvider');
+    }
+    return context;
+};
 
 export const useSceneSelection = () => {
     const context = useContext(SceneSelectionContext);

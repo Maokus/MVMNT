@@ -21,6 +21,7 @@ import { keyframeTickAtPlayhead, lowerBoundTick } from './keyframeIndex';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFloating, autoUpdate, flip, shift, offset, FloatingPortal } from '@floating-ui/react';
+import { shallow } from 'zustand/shallow';
 import { useTickScale } from '../hooks/useTickScale';
 import { useTimelineStore } from '@state/timelineStore';
 import { useSceneStore } from '@state/sceneStore';
@@ -96,7 +97,8 @@ const AutomationLaneRow: React.FC<AutomationLaneRowProps> = ({ channel, width })
     const ppq = CANONICAL_PPQ;
 
     const selectedKeyframes = useSelectionStore(
-        useCallback((s) => s.selectedKeyframes.filter((k) => k.channelId === channel.id), [channel.id])
+        useCallback((s) => s.selectedKeyframes.filter((k) => k.channelId === channel.id), [channel.id]),
+        shallow
     );
 
     // -----------------------------------------------------------------------

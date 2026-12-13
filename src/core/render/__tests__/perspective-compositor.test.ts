@@ -40,6 +40,25 @@ describe('PerspectiveCompositor', () => {
         expect(compositor.diagnostics.getSnapshot().sourcePixels).toBe(0);
     });
 
+    it('clips to the logical viewport instead of the preview backing size', () => {
+        const { compositor, target, createCanvas } = createWorkingHarness();
+        compositor.beginFrame();
+        expect(
+            compositor.renderElement(
+                rootAt(500),
+                target,
+                {
+                    canvas: { width: 100, height: 100 } as HTMLCanvasElement,
+                    viewport: { width: 1000, height: 1000 },
+                },
+                0
+            )
+        ).toBe(true);
+        compositor.endFrame();
+        expect(createCanvas).toHaveBeenCalled();
+        expect(target.drawImage).toHaveBeenCalled();
+    });
+
     it('returns a deterministic affine fallback signal when WebGL initialization fails', () => {
         const canvas = {
             width: 0,

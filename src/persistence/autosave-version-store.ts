@@ -158,11 +158,15 @@ export const AutosaveVersionStore = {
             size: bytes.byteLength,
             digest,
         };
-        const payload = bytes.slice().buffer;
         if (!indexedDb()) {
             memoryVersions.set(record.id, record);
-            memoryBytes.set(record.id, payload);
+            memoryBytes.set(record.id, bytes.slice().buffer);
         } else {
+            // reuse the caller's immutable buffer
+            const payload =
+                bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+                    ? (bytes.buffer as ArrayBuffer)
+                    : bytes.slice().buffer;
             await transaction('readwrite', async (versions, payloads) => {
                 versions.put(record);
                 payloads.put(payload, record.id);

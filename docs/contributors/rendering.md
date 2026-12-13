@@ -5,9 +5,14 @@
 `SceneRuntimeAdapter.resolveFrame()` is the shared source for preview rendering and editor geometry.
 It indexes the scene graph by revision, evaluates visible elements once per frame, resolves host
 node bindings parent-first, and returns ordered paint records with world transforms, opacity,
-bounds, hulls, and render payloads.
+bounds, hulls, and render payloads. Elements whose inherited opacity is zero skip content
+construction entirely.
 Runtime invalidation and uncommitted transform previews come from `useSceneEditorStore`; neither is
 part of the authored scene document or persistence snapshot.
+
+Canvas text metrics are cached per text/font/baseline/letter-spacing and cleared on `font-loaded`.
+Tempo-map normalization is cached per immutable map array, so per-frame tick conversions do not
+re-sort the map.
 
 The transform relationship is:
 

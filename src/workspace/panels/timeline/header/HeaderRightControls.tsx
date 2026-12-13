@@ -69,8 +69,9 @@ const HeaderRightControls: React.FC<{
     const setTimeSignature = useTimelineStore((s) => s.setTimeSignature);
     const tempoAutomationEnabled = useTimelineStore((s) => !!s.timeline.tempoAutomation?.enabled);
     const masterTempoMap = useTimelineStore((s) => s.timeline.masterTempoMap);
-    // When tempo automation is enabled, derive the instantaneous BPM at the playhead
-    const currentTick = useTimelineStore((s) => s.timeline.currentTick);
+
+    const currentTick = useTimelineStore((s) => (s.timeline.tempoAutomation?.enabled ? s.timeline.currentTick : 0));
+
     const displayBpm = useMemo(() => {
         if (!tempoAutomationEnabled) return globalBpm;
         try {

@@ -1588,6 +1588,7 @@
         grid-template-columns: 16px 16px minmax(0, 1fr) auto 20px 20px;
         align-items: center;
         min-height: 28px;
+        height: 28px;
         padding-top: 2px;
         padding-right: 3px;
         padding-bottom: 2px;

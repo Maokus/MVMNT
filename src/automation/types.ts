@@ -132,6 +132,26 @@ export function encodePropertyTarget(target: PropertyTarget): string {
     return `${kind.length}:${kind}${id.length}:${id}${target.propertyPath.length}:${target.propertyPath}`;
 }
 
+export function decodePropertyTarget(key: string): PropertyTarget | null {
+    const readPart = (offset: number): { value: string; next: number } | null => {
+        const colon = key.indexOf(':', offset);
+        if (colon < 0) return null;
+        const length = Number(key.slice(offset, colon));
+        if (!Number.isInteger(length) || length < 0) return null;
+        const start = colon + 1;
+        const end = start + length;
+        if (end > key.length) return null;
+        return { value: key.slice(start, end), next: end };
+    };
+    const kind = readPart(0);
+    if (!kind || (kind.value !== 'node' && kind.value !== 'element')) return null;
+    const id = readPart(kind.next);
+    if (!id) return null;
+    const propertyPath = readPart(id.next);
+    if (!propertyPath || propertyPath.next !== key.length) return null;
+    return { owner: { kind: kind.value, id: id.value }, propertyPath: propertyPath.value };
+}
+
 /** Collision-free key for UI state that belongs to an owner rather than one property. */
 export function encodePropertyOwner(owner: PropertyOwner): string {
     return `${owner.kind.length}:${owner.kind}${owner.id.length}:${owner.id}`;

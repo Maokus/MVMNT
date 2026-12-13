@@ -218,11 +218,20 @@ const AutomationCurvePane: React.FC<AutomationCurvePaneProps> = ({ channel, widt
 
     // ── Selection state ───────────────────────────────────────────────────────
 
-    const selectedKeyframeTicks = useSelectionStore(
+    const selectedTicksKey = useSelectionStore(
         useCallback(
-            (s) => new Set(s.selectedKeyframes.filter((k) => k.channelId === channel.id).map((k) => k.tick)),
+            (s) =>
+                s.selectedKeyframes
+                    .filter((k) => k.channelId === channel.id)
+                    .map((k) => k.tick)
+                    .sort((a, b) => a - b)
+                    .join(','),
             [channel.id]
         )
+    );
+    const selectedKeyframeTicks = useMemo(
+        () => new Set(selectedTicksKey ? selectedTicksKey.split(',').map(Number) : []),
+        [selectedTicksKey]
     );
 
     // ── Drag handlers ─────────────────────────────────────────────────────────

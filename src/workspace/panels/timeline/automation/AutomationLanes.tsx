@@ -26,6 +26,7 @@ import type { AutomatedSceneNodeView } from '@automation/selectors';
 import { descriptorForTarget, fallbackDescriptor } from '@state/scene/propertyCatalog';
 import { isTextEditingTarget, useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
 import { isCommandSurfaceActive } from '@context/commands/commandContext';
+import { shallow } from 'zustand/shallow';
 
 interface KfMove {
     channelId: string;
@@ -71,7 +72,14 @@ const HeaderKeyframes = React.memo(function HeaderKeyframes({
 }) {
     const { toX, toTickExact } = useTickScale();
     const index = useMemo(() => indexHeaderKeyframes(channels), [channels]);
-    const selected = useSelectionStore((state) => state.selectedKeyframes);
+    const channelIds = useMemo(() => new Set(channels.map((channel) => channel.id)), [channels]);
+    const selected = useSelectionStore(
+        useCallback(
+            (state) => state.selectedKeyframes.filter((keyframe) => channelIds.has(keyframe.channelId)),
+            [channelIds]
+        ),
+        shallow
+    );
     const selectedByChannel = useMemo(() => {
         const result = new Map<string, Array<{ tick: number }>>();
         for (const key of selected) {
@@ -145,7 +153,7 @@ const HeaderKeyframes = React.memo(function HeaderKeyframes({
 });
 
 /** Single channel lane + optional curve pane. */
-const ChannelLane: React.FC<{ channel: AutomationChannel; width: number }> = ({ channel, width }) => {
+const ChannelLane = React.memo(function ChannelLane({ channel, width }: { channel: AutomationChannel; width: number }) {
     const curveExpanded = useCurveEditorExpanded(channel.id);
     const curveHeight = useCurveHeight(channel.id);
 
@@ -174,10 +182,16 @@ const ChannelLane: React.FC<{ channel: AutomationChannel; width: number }> = ({ 
             )}
         </div>
     );
-};
+});
 
 /** Lanes for a single element's automation channels. */
-const SceneNodeAutomationLanes: React.FC<{ row: AutomatedSceneNodeView; width: number }> = ({ row, width }) => {
+const SceneNodeAutomationLanes = React.memo(function SceneNodeAutomationLanes({
+    row,
+    width,
+}: {
+    row: AutomatedSceneNodeView;
+    width: number;
+}) {
     const expanded = useAutomationExpanded({ kind: 'node', id: row.nodeId });
     const channels = useMemo(
         () => [...row.hostChannels, ...row.contentChannels],
@@ -407,7 +421,7 @@ const SceneNodeAutomationLanes: React.FC<{ row: AutomatedSceneNodeView; width: n
             {isExpanded && visibleChannels.map((ch) => <ChannelLane key={ch.id} channel={ch} width={width} />)}
         </>
     );
-};
+});
 
 interface AutomationLanesProps {
     width: number;

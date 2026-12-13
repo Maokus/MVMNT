@@ -14,7 +14,10 @@ const actions = vi.hoisted(() => ({
     updateElementId: vi.fn(() => true),
 }));
 
-vi.mock('@context/SceneSelectionContext', () => ({ useSceneSelection: () => actions }));
+vi.mock('@context/SceneSelectionContext', () => ({
+    useSceneSelection: () => actions,
+    useSceneTreeActions: () => actions,
+}));
 
 function renderDropTarget(animated: boolean) {
     for (const elementId of ['child', 'target']) {

@@ -96,13 +96,10 @@ export function useAutomatedOwners() {
 }
 
 export function useAutomationSceneNodes() {
-    const channels = useSceneStore((state) => state.automation.channels);
+    const automation = useSceneStore((state) => state.automation);
     const graph = useSceneStore((state) => state.graph);
     const elements = useSceneStore((state) => state.elements);
-    return useMemo(
-        () => selectAutomationSceneNodes({ automation: { channels }, graph, elements }),
-        [channels, graph, elements]
-    );
+    return useMemo(() => selectAutomationSceneNodes({ automation, graph, elements }), [automation, graph, elements]);
 }
 
 /** Returns whether an owner is expanded in the automation section. */

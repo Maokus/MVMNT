@@ -115,6 +115,32 @@ describe('SDK 2 element migration inventory', () => {
         }
     });
 
+    it('reuses static built-in content until the element changes', () => {
+        const element = sceneElementRegistry.createElement('basicShapes', {
+            id: 'shape',
+            shapeType: 'rectangle',
+            rectWidth: 200,
+            rectHeight: 100,
+        })!;
+
+        const first = element.buildRenderObjects({}, 0)[0];
+        const second = element.buildRenderObjects({}, 5)[0];
+        expect(second).toBe(first);
+
+        element.updateConfig({ rectWidth: 300 });
+        const updated = element.buildRenderObjects({}, 5)[0];
+        expect(updated).not.toBe(first);
+
+        const animated = sceneElementRegistry.createElement('basicShapes', {
+            id: 'animated-shape',
+            shapeType: 'rectangle',
+            rectWidth: { type: 'keyframes', channelId: 'missing-channel' },
+        })!;
+        const animatedFirst = animated.buildRenderObjects({}, 0)[0];
+        const animatedSecond = animated.buildRenderObjects({}, 5)[0];
+        expect(animatedSecond).not.toBe(animatedFirst);
+    });
+
     it('renders timeline built-ins without relying on the public plugin global', () => {
         const previousMvmnt = (globalThis as any).MVMNT;
         (globalThis as any).MVMNT = undefined;

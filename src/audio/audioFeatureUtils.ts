@@ -20,9 +20,12 @@ type TimelineTrackEntry = TimelineTrack | AudioTrack;
 type SamplingCache = Map<string, AudioFeatureFrameSample | null>;
 
 const featureSampleCache = new WeakMap<AudioFeatureTrack, Map<string, SamplingCache>>();
+const wideSampleCache = new WeakMap<AudioFeatureTrack, { key: string; sample: AudioFeatureFrameSample | null }>();
 const tempoMapIds = new WeakMap<object, number>();
 let nextTempoMapId = 1;
 const MAX_FEATURE_CACHE_ENTRIES = 128;
+//
+const MAX_CACHED_SAMPLE_CHANNELS = 8;
 
 export type ChannelSelector = number | string | { index?: number | null; alias?: string | null };
 
@@ -150,10 +153,15 @@ export function selectChannelSample(
     const aliasSource = sample.channelLayout?.aliases ?? null;
     const layout = sample.channelLayout ?? null;
     const fallbackChannels = Math.max(1, sample.channels || aliasSource?.length || 0);
+    const materializedChannels =
+        Array.isArray(sample.channelValues) && sample.channelValues.length > 0 ? sample.channelValues : null;
+    const values = Array.isArray(sample.values) ? sample.values : [];
+    // wide tracks materialize channels only when requested.
+    const wideNumeric =
+        sample.channels > 1 && sample.format !== 'waveform-minmax' && sample.format !== 'waveform-periodic';
     const channelValues =
-        Array.isArray(sample.channelValues) && sample.channelValues.length > 0
-            ? sample.channelValues
-            : [Array.isArray(sample.values) ? [...sample.values] : []];
+        materializedChannels ??
+        (wideNumeric ? Array.from({ length: sample.channels }, (_, index) => [values[index] ?? 0]) : [values]);
     const channelCount = channelValues.length || fallbackChannels;
     const index = resolveChannelIndex(selector ?? null, aliasSource, layout, channelCount);
     const resolvedIndex = Math.min(Math.max(index, 0), Math.max(0, channelCount - 1));
@@ -287,19 +295,27 @@ export function sampleFeatureFrame(
         descriptor,
         analysisProfileId
     );
-    let trackCache = featureSampleCache.get(featureTrack);
-    if (!trackCache) {
-        trackCache = new Map();
-        featureSampleCache.set(featureTrack, trackCache);
-    }
-    let samplingCache = trackCache.get(cacheKey);
-    if (!samplingCache) {
-        samplingCache = new Map();
-        trackCache.set(cacheKey, samplingCache);
-    }
+    const cacheable = descriptor.bandIndex != null || featureTrack.channels <= MAX_CACHED_SAMPLE_CHANNELS;
     const samplingKey = buildSamplingOptionsKey(samplingOptions);
-    if (samplingCache.has(samplingKey)) {
-        return samplingCache.get(samplingKey) ?? null;
+    const wideKey = `${cacheKey}|${samplingKey}`;
+    const wideCached = cacheable ? undefined : wideSampleCache.get(featureTrack);
+    if (wideCached?.key === wideKey) return wideCached.sample ?? null;
+    let trackCache: Map<string, Map<string, AudioFeatureFrameSample | null>> | undefined;
+    let samplingCache: Map<string, AudioFeatureFrameSample | null> | undefined;
+    if (cacheable) {
+        trackCache = featureSampleCache.get(featureTrack);
+        if (!trackCache) {
+            trackCache = new Map();
+            featureSampleCache.set(featureTrack, trackCache);
+        }
+        samplingCache = trackCache.get(cacheKey);
+        if (!samplingCache) {
+            samplingCache = new Map();
+            trackCache.set(cacheKey, samplingCache);
+        }
+        if (samplingCache.has(samplingKey)) {
+            return samplingCache.get(samplingKey) ?? null;
+        }
     }
     const { sample, diagnostics } = getTempoAlignedFrame(state, {
         ticksPerQuarter: snapshot ? snapshotPPQ : undefined,
@@ -322,14 +338,19 @@ export function sampleFeatureFrame(
         recordDiagnostics(diagnostics, trackId);
     }
     const resolved = sample ?? null;
-    samplingCache.set(samplingKey, resolved);
-    if (trackCache.size > MAX_FEATURE_CACHE_ENTRIES) {
-        trackCache.clear();
-        const nextSamplingCache = new Map<string, AudioFeatureFrameSample | null>();
-        if (resolved !== undefined) {
-            nextSamplingCache.set(samplingKey, resolved);
+    if (!cacheable) {
+        wideSampleCache.set(featureTrack, { key: wideKey, sample: resolved });
+    }
+    if (samplingCache && trackCache) {
+        samplingCache.set(samplingKey, resolved);
+        if (trackCache.size > MAX_FEATURE_CACHE_ENTRIES) {
+            trackCache.clear();
+            const nextSamplingCache = new Map<string, AudioFeatureFrameSample | null>();
+            if (resolved !== undefined) {
+                nextSamplingCache.set(samplingKey, resolved);
+            }
+            trackCache.set(cacheKey, nextSamplingCache);
         }
-        trackCache.set(cacheKey, nextSamplingCache);
     }
     return resolved;
 }

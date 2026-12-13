@@ -190,7 +190,7 @@ const CurveRangeControls: React.FC<{ channelId: string; curveHeight: number }> =
 };
 
 /** Channel row label with curve toggle and remove button. */
-const ChannelRow: React.FC<{ channelId: string }> = ({ channelId }) => {
+const ChannelRow = React.memo(function ChannelRow({ channelId }: { channelId: string }) {
     const curveExpanded = useCurveEditorExpanded(channelId);
     const channel = useSceneStore(useCallback((s) => s.automation.channels[channelId], [channelId]));
     const seekTick = useTimelineStore((s) => s.seekTick);
@@ -306,10 +306,14 @@ const ChannelRow: React.FC<{ channelId: string }> = ({ channelId }) => {
             )}
         </>
     );
-};
+});
 
 /** A scene-node row containing both host and element-content automation. */
-const SceneNodeAutomationGroup: React.FC<{ row: AutomatedSceneNodeView }> = ({ row }) => {
+const SceneNodeAutomationGroup = React.memo(function SceneNodeAutomationGroup({
+    row,
+}: {
+    row: AutomatedSceneNodeView;
+}) {
     const owner = { kind: 'node' as const, id: row.nodeId };
     const ownerKey = encodePropertyOwner(owner);
     const expanded = useAutomationExpanded(owner);
@@ -397,7 +401,7 @@ const SceneNodeAutomationGroup: React.FC<{ row: AutomatedSceneNodeView }> = ({ r
             {isExpanded && visibleChannels.map((ch) => <ChannelRow key={ch.id} channelId={ch.id} />)}
         </>
     );
-};
+});
 
 /** Left-column labels for the automation section, rendered below track rows. */
 const AutomationTrackLabels: React.FC = () => {

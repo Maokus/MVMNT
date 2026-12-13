@@ -12,6 +12,47 @@ function buffer(value: number, sampleRate = 8): AudioBuffer {
 }
 
 describe('clip-aware raw audio reads', () => {
+    it('computes RMS from the same samples as a raw read', () => {
+        const sampleRate = 8;
+        const samples = Float32Array.from({ length: sampleRate * 3 }, (_, index) => ((index % 5) - 2) / 4);
+        const audioBuffer = {
+            sampleRate,
+            length: samples.length,
+            numberOfChannels: 1,
+            getChannelData: () => samples,
+        } as unknown as AudioBuffer;
+        const state = {
+            timeline: { globalBpm: 120, beatsPerBar: 4, masterTempoMap: undefined },
+            tracks: {
+                audio: {
+                    id: 'audio',
+                    type: 'audio',
+                    name: 'Audio',
+                    enabled: true,
+                    mute: false,
+                    solo: false,
+                    gain: 1,
+                    clips: [{ id: 'clip', type: 'audio', sourceId: 'source', offsetTicks: 0 }],
+                },
+            },
+            audioCache: {
+                source: {
+                    audioBuffer,
+                    durationSeconds: 3,
+                    durationSamples: samples.length,
+                    sampleRate,
+                    channels: 1,
+                },
+            },
+        } as any;
+        const host = createPluginHostServices({ timelineStore: { getState: () => state } }).services;
+
+        const raw = host.audio.getRawSamples({ trackId: 'audio', startSec: 0.25, endSec: 1.5, channel: 'left' })!;
+        const expected = Math.sqrt(raw.reduce((total, sample) => total + sample * sample, 0) / raw.length);
+
+        expect(host.audio.getRmsInWindow({ trackId: 'audio', startSec: 0.25, endSec: 1.5 })?.[0]).toBeCloseTo(expected);
+    });
+
     it('assembles clip PCM in timeline order and zero-fills gaps', () => {
         const state = {
             timeline: { globalBpm: 120, beatsPerBar: 4, masterTempoMap: undefined },

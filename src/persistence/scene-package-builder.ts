@@ -1,4 +1,4 @@
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, type ZippableFile } from 'fflate';
 import { serializeStable } from './stable-stringify';
 
 export interface PackageAsset {
@@ -19,17 +19,24 @@ export interface ScenePackageInput {
     visualAssets: Array<[string, PackageAsset]>;
 }
 
+/** large media payloads are usually already compressed or incompressible so i did this */
+const LARGE_ASSET_BYTES = 8 * 1024 * 1024;
+
+function packageFile(payload: PackageAsset): ZippableFile {
+    return payload.bytes.byteLength >= LARGE_ASSET_BYTES ? [payload.bytes, { level: 0 }] : payload.bytes;
+}
+
 function addAssets(
-    files: Record<string, Uint8Array>,
+    files: Record<string, ZippableFile>,
     assets: Array<[string, PackageAsset]>,
     pathFor: (id: string, payload: PackageAsset) => string
 ) {
-    for (const [id, payload] of assets) files[pathFor(id, payload)] = payload.bytes;
+    for (const [id, payload] of assets) files[pathFor(id, payload)] = packageFile(payload);
 }
 
 /** Pure, synchronous package builder. It is executed in a worker in production. */
 export function buildScenePackage(input: ScenePackageInput): Uint8Array<ArrayBuffer> {
-    const files: Record<string, Uint8Array> = { 'document.json': strToU8(serializeStable(input.envelope)) };
+    const files: Record<string, ZippableFile> = { 'document.json': strToU8(serializeStable(input.envelope)) };
     files['Icon.icns'] = input.iconBytes ?? strToU8('icns', true);
     addAssets(files, input.audioAssets, (id, payload) => `assets/audio/${id}/${payload.filename || `${id}.bin`}`);
     addAssets(files, input.midiAssets, (id, payload) => `assets/midi/${id}/${payload.filename || 'source.mid'}`);

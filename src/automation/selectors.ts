@@ -3,15 +3,69 @@
  */
 
 import type { AutomationChannel } from './types';
-import { encodePropertyOwner } from './types';
+import { decodePropertyTarget, encodePropertyOwner } from './types';
 import { traverseSceneGraph, type SceneGraphState } from '@state/scene-graph';
 import { useSceneEditorStore } from '@state/sceneEditorStore';
 
 /** Minimal store shape needed by these selectors (avoids importing the full store type). */
 interface AutomationStoreSlice {
-    automation: { channels: Record<string, AutomationChannel> };
+    automation: {
+        channels: Record<string, AutomationChannel>;
+        channelIdByTarget?: Record<string, string>;
+    };
     elements: Record<string, { id: string; type: string }>;
     graph: SceneGraphState;
+}
+
+interface OwnerChannelIndexCache {
+    targetIndex: Record<string, string>;
+    index: Map<string, string[]>;
+}
+
+let ownerChannelIndexCache: OwnerChannelIndexCache | null = null;
+
+function ownerChannelIndex(state: AutomationStoreSlice): Map<string, string[]> {
+    const targetIndex = state.automation.channelIdByTarget;
+    if (targetIndex) {
+        if (ownerChannelIndexCache?.targetIndex === targetIndex) return ownerChannelIndexCache.index;
+        const index = new Map<string, string[]>();
+        for (const [targetKey, channelId] of Object.entries(targetIndex)) {
+            const target = decodePropertyTarget(targetKey);
+            if (!target) continue;
+            const ownerKey = `${target.owner.kind}:${target.owner.id}`;
+            const ids = index.get(ownerKey);
+            if (ids) ids.push(channelId);
+            else index.set(ownerKey, [channelId]);
+        }
+        ownerChannelIndexCache = { targetIndex, index };
+        return index;
+    }
+
+    const index = new Map<string, string[]>();
+    for (const channel of Object.values(state.automation.channels)) {
+        const ownerKey = `${channel.target.owner.kind}:${channel.target.owner.id}`;
+        const ids = index.get(ownerKey);
+        if (ids) ids.push(channel.id);
+        else index.set(ownerKey, [channel.id]);
+    }
+    return index;
+}
+
+interface AutomationRowsCache {
+    graph: SceneGraphState;
+    elements: AutomationStoreSlice['elements'];
+    ownerIndex: Map<string, string[]>;
+    rows: AutomatedSceneNodeView[];
+}
+
+let automationRowsCache: AutomationRowsCache | null = null;
+
+function sameChannelRefs(next: readonly AutomationChannel[], previous: readonly AutomationChannel[]): boolean {
+    if (next.length !== previous.length) return false;
+    for (let index = 0; index < next.length; index += 1) {
+        if (next[index] !== previous[index]) return false;
+    }
+    return true;
 }
 
 export interface AutomatedOwnerView {
@@ -77,12 +131,34 @@ export function selectAutomatedOwners(state: AutomationStoreSlice): AutomatedOwn
 
 /** Scene-tree ordered automation rows. Ancestors with only automated descendants remain visible for context. */
 export function selectAutomationSceneNodes(state: AutomationStoreSlice): AutomatedSceneNodeView[] {
-    const channelsByOwner = new Map<string, AutomationChannel[]>();
-    for (const channel of Object.values(state.automation.channels)) {
-        const key = `${channel.target.owner.kind}:${channel.target.owner.id}`;
-        const channels = channelsByOwner.get(key) ?? [];
-        channels.push(channel);
-        channelsByOwner.set(key, channels);
+    const channelsByOwner = ownerChannelIndex(state);
+    const channels = state.automation.channels;
+
+    if (
+        automationRowsCache &&
+        automationRowsCache.graph === state.graph &&
+        automationRowsCache.elements === state.elements &&
+        automationRowsCache.ownerIndex === channelsByOwner
+    ) {
+        let changed = false;
+        const rows = automationRowsCache.rows.map((row) => {
+            const hostChannels = row.hostChannels
+                .map((channel) => channels[channel.id])
+                .filter((channel): channel is AutomationChannel => Boolean(channel));
+            const contentChannels = row.contentChannels
+                .map((channel) => channels[channel.id])
+                .filter((channel): channel is AutomationChannel => Boolean(channel));
+            if (
+                sameChannelRefs(hostChannels, row.hostChannels) &&
+                sameChannelRefs(contentChannels, row.contentChannels)
+            ) {
+                return row;
+            }
+            changed = true;
+            return { ...row, hostChannels, contentChannels };
+        });
+        if (changed) automationRowsCache.rows = rows;
+        return automationRowsCache.rows;
     }
 
     const traversed = traverseSceneGraph(state.graph).filter((node) => node.kind !== 'root');
@@ -100,7 +176,7 @@ export function selectAutomationSceneNodes(state: AutomationStoreSlice): Automat
         }
     }
 
-    return traversed.flatMap((node) => {
+    const rows = traversed.flatMap((node) => {
         if (!included.has(node.id)) return [];
         let depth = 0;
         let parentId = node.parentId;
@@ -111,8 +187,14 @@ export function selectAutomationSceneNodes(state: AutomationStoreSlice): Automat
             parentId = state.graph.nodesById[parentId]?.parentId ?? null;
         }
         const elementId = node.kind === 'element' ? node.elementId : undefined;
-        const hostChannels = [...(channelsByOwner.get(`node:${node.id}`) ?? [])];
-        const contentChannels = elementId ? [...(channelsByOwner.get(`element:${elementId}`) ?? [])] : [];
+        const hostChannels = (channelsByOwner.get(`node:${node.id}`) ?? [])
+            .map((channelId) => channels[channelId])
+            .filter((channel): channel is AutomationChannel => Boolean(channel));
+        const contentChannels = elementId
+            ? (channelsByOwner.get(`element:${elementId}`) ?? [])
+                  .map((channelId) => channels[channelId])
+                  .filter((channel): channel is AutomationChannel => Boolean(channel))
+            : [];
         hostChannels.sort((a, b) => a.target.propertyPath.localeCompare(b.target.propertyPath));
         contentChannels.sort((a, b) => a.target.propertyPath.localeCompare(b.target.propertyPath));
         return [
@@ -129,6 +211,13 @@ export function selectAutomationSceneNodes(state: AutomationStoreSlice): Automat
             },
         ];
     });
+    automationRowsCache = {
+        graph: state.graph,
+        elements: state.elements,
+        ownerIndex: channelsByOwner,
+        rows,
+    };
+    return rows;
 }
 
 /** Count the total visible automation rows (headers + expanded channel rows). */

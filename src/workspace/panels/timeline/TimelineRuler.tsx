@@ -20,11 +20,23 @@ function useSnapTicks() {
 
 const BRACE_HIT_W = 8;
 
+/** Playhead-only subscriber so ruler ticks do not reconcile on every playback frame. */
+const RulerPlayhead = React.memo(function RulerPlayhead({ width }: { width: number }) {
+    const currentTick = useTimelineStore((s) => s.timeline.currentTick);
+    const { toX } = useTickScale();
+    return (
+        <div
+            className="absolute top-0 bottom-0 w-0 border-l border-red-400 pointer-events-none"
+            style={{ left: toX(currentTick, width) }}
+            aria-hidden
+        />
+    );
+});
+
 const TimelineRuler: React.FC = () => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [width, setWidth] = useState(0);
     const height = RULER_HEIGHT;
-    const currentTick = useTimelineStore((s) => s.timeline.currentTick);
     const { view, toTick, toX } = useTickScale();
     const meter = useTimelineStore((s) => s.timeline.timeSignature);
     const seekTick = useTimelineStore((s) => s.seekTick);
@@ -206,7 +218,6 @@ const TimelineRuler: React.FC = () => {
         } catch {}
     };
 
-    const playheadX = toX(currentTick, width);
     const loopStartX = null;
     const loopEndX = null;
     const playStart = playbackRange?.startTick ?? view.startTick;
@@ -271,12 +282,7 @@ const TimelineRuler: React.FC = () => {
                 </>
             )}
 
-            {/* Playhead */}
-            <div
-                className="absolute top-0 bottom-0 w-0 border-l border-red-400 pointer-events-none"
-                style={{ left: playheadX }}
-                aria-hidden
-            />
+            <RulerPlayhead width={width} />
         </div>
     );
 };

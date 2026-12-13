@@ -78,6 +78,7 @@ export class BoundSceneElement implements SceneElementInstance {
     // Cache for computed scene element bounds (per target time bucket and mode)
     private _boundsCache: Map<string, { x: number; y: number; width: number; height: number }> = new Map();
     private _boundsDirty: boolean = true;
+    private _staticContentCache: { showAnchorPoints: boolean; output: RenderObject[] } | null = null;
 
     private _macroUnsubscribe?: () => void;
     private _renderContext: PropertyBindingContext | null = null;
@@ -584,6 +585,10 @@ export class BoundSceneElement implements SceneElementInstance {
      * Child classes should override _buildRenderObjects instead
      */
     buildRenderObjects(config: any, targetTime: number): RenderObject[] {
+        if (this._staticContentCache?.showAnchorPoints === Boolean(config.showAnchorPoints)) {
+            return this._staticContentCache.output;
+        }
+
         // Set render context and invalidate keyframe caches BEFORE any property reads
         // so that time-dependent bindings evaluate at the correct targetTime.
         this._renderContext = { targetTime, sceneConfig: config };
@@ -666,7 +671,7 @@ export class BoundSceneElement implements SceneElementInstance {
         (containerObject as any).baseBounds = { ...layoutBounds };
         if (containerObject instanceof PerspectiveElementRoot) {
             containerObject.visualBounds = { ...visualBounds };
-            const viewport = config?.canvas;
+            const viewport = config?.viewport ?? config?.canvas;
             containerObject.configureCamera(
                 this.perspectiveProjection,
                 {
@@ -696,6 +701,12 @@ export class BoundSceneElement implements SceneElementInstance {
             containerObject.setAnchorVisualizationData(layoutBounds, visualBounds, anchorX, anchorY);
         }
 
+        if (this.canCacheStaticContent) {
+            this._staticContentCache = {
+                showAnchorPoints: Boolean(config.showAnchorPoints),
+                output: [containerObject],
+            };
+        }
         return [containerObject];
     }
 
@@ -1090,10 +1101,19 @@ export class BoundSceneElement implements SceneElementInstance {
         return this;
     }
 
+    protected get canCacheStaticContent(): boolean {
+        return false;
+    }
+
+    protected get hasKeyframeBindings(): boolean {
+        return this._keyframeBoundKeys.size > 0;
+    }
+
     /** Invalidate the scene element bounds cache */
     protected _invalidateBoundsCache(): void {
         this._boundsDirty = true;
         this._boundsCache.clear();
+        this._staticContentCache = null;
     }
 
     /**

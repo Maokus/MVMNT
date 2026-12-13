@@ -7,13 +7,24 @@ type Seg = {
     cumulativeBeats: number;
 };
 
+/**
+ * cache the normalized segments so playback-time conversions do not re-sort the map on
+ * every frame or every audio-display sample
+ */
+const normalizedMapCache = new WeakMap<TempoMapEntry[], Seg[]>();
+
 function normalizeMap(map: TempoMapEntry[] | null | undefined): Seg[] {
     if (!map || map.length === 0) return [];
+    const cached = normalizedMapCache.get(map);
+    if (cached) return cached;
     const entries = map
         .map((e) => ({ time: e.time, tempo: e.tempo ?? (e.bpm ? 60_000_000 / e.bpm : undefined) }))
         .filter((e) => typeof e.time === 'number' && e.time >= 0 && typeof e.tempo === 'number')
         .sort((a, b) => a.time - b.time) as Array<{ time: number; tempo: number }>;
-    if (entries.length === 0) return [];
+    if (entries.length === 0) {
+        normalizedMapCache.set(map, []);
+        return [];
+    }
     const segs: Seg[] = [];
     let cumulativeBeats = 0;
     for (let i = 0; i < entries.length; i++) {
@@ -29,6 +40,7 @@ function normalizeMap(map: TempoMapEntry[] | null | undefined): Seg[] {
         }
         segs.push(s);
     }
+    normalizedMapCache.set(map, segs);
     return segs;
 }
 

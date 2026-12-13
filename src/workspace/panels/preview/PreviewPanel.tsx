@@ -77,6 +77,19 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
     const pointerPositionRef = useRef({ x: 0, y: 0 });
 
     const visualizerInstance = (ctx as any).visualizer;
+
+    useEffect(() => {
+        const vis = visualizerInstance as any;
+        if (!vis?.setPreviewScale || !width || !height || !displaySize.w || !displaySize.h) return;
+        //
+        const stageWidth = Number(vis.canvas?.dataset?.stageWidth);
+        if (vis.resize && stageWidth !== width) vis.resize(width, height);
+        const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+        const displayedPixels = Math.max(displaySize.w, displaySize.h) * zoom * dpr;
+        const stagePixels = Math.max(width, height);
+        vis.setPreviewScale(Math.min(1, Math.max(0.25, displayedPixels / stagePixels)));
+    }, [displaySize, zoom, width, height, visualizerInstance]);
+
     const setPreviewCursor = useCallback(
         (cursor: string) => {
             const vis = visualizerInstance as any;
@@ -614,7 +627,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
                     width={width}
                     height={height}
                     style={{
-                        // Maintain aspect ratio and fit: intrinsic buffer size (width/height attrs) sets resolution, below sets on-screen size
+                        // backing resolution may be below this on-screen size.
                         width: `${displaySize.w}px`,
                         height: `${displaySize.h}px`,
                         maxWidth: '100%',

@@ -5,6 +5,7 @@ import {
     serializeAudioFeatureCache,
 } from '@audio/features/audioFeatureAnalysis';
 import { buildFeatureTrackKey, DEFAULT_ANALYSIS_PROFILE_ID } from '@audio/features/featureTrackIdentity';
+import { readFeatureTrackValue } from '@audio/features/featureValueCodec';
 import { sharedAudioFeatureAnalysisScheduler } from '@audio/features/audioFeatureScheduler';
 import {
     audioFeatureCalculatorRegistry,
@@ -58,18 +59,62 @@ describe('audio feature analysis', () => {
         expect(cache.featureTracks[waveformKey]).toBeDefined();
         expect(cache.analysisParams.calculatorVersions['mvmnt.spectrogram']).toBe(4);
         expect(cache.hopTicks).toBeGreaterThan(0);
-        expect(cache.version).toBe(5);
+        expect(cache.version).toBe(6);
         expect(cache.startTimeSeconds).toBe(0);
         expect(cache.tempoProjection?.hopTicks).toBe(cache.hopTicks);
         const roundTrip = deserializeAudioFeatureCache(serializeAudioFeatureCache(cache));
-        expect(roundTrip.version).toBe(5);
+        expect(roundTrip.version).toBe(6);
         expect(roundTrip.featureTracks[spectrogramKey]?.channels).toBe(cache.featureTracks[spectrogramKey]?.channels);
         const spectrogramTrack = cache.featureTracks[spectrogramKey]!;
         expect(spectrogramTrack.metadata?.minDecibels).toBe(-80);
         expect(spectrogramTrack.metadata?.maxDecibels).toBe(0);
         expect(spectrogramTrack.startTimeSeconds).toBeCloseTo(2048 / (2 * buffer.sampleRate));
-        const values = Array.from((spectrogramTrack.data as Float32Array).slice(0, spectrogramTrack.channels));
+        expect(spectrogramTrack.format).toBe('uint8');
+        const values = Array.from((spectrogramTrack.data as Uint8Array).slice(0, spectrogramTrack.channels)).map(
+            (value) => readFeatureTrackValue(spectrogramTrack, value)
+        );
         expect(values.every((value) => value >= -80 && value <= 0)).toBe(true);
+    });
+
+    it('restores legacy float spectrogram caches as compact uint8', () => {
+        const profile = DEFAULT_ANALYSIS_PROFILE_ID;
+        const trackKey = buildFeatureTrackKey('spectrogram', profile);
+        const cache = {
+            version: 5 as const,
+            audioSourceId: 'legacy',
+            hopSeconds: 0.01,
+            startTimeSeconds: 0,
+            frameCount: 1,
+            analysisParams: {
+                windowSize: 2048,
+                hopSize: 512,
+                overlap: 4,
+                sampleRate: 48_000,
+                calculatorVersions: { 'mvmnt.spectrogram': 4 },
+            },
+            featureTracks: {
+                [trackKey]: {
+                    key: trackKey,
+                    calculatorId: 'mvmnt.spectrogram',
+                    version: 4,
+                    frameCount: 1,
+                    channels: 3,
+                    hopSeconds: 0.01,
+                    startTimeSeconds: 0,
+                    format: 'float32' as const,
+                    data: new Float32Array([-80, -40, 0]),
+                    metadata: { minDecibels: -80, maxDecibels: 0 },
+                },
+            },
+        };
+        const restored = deserializeAudioFeatureCache(serializeAudioFeatureCache(cache));
+        const track = restored.featureTracks[trackKey]!;
+        expect(track.format).toBe('uint8');
+        expect(track.data).toBeInstanceOf(Uint8Array);
+        const values = Array.from(track.data as Uint8Array).map((value) => readFeatureTrackValue(track, value));
+        expect(values[0]).toBeCloseTo(-80, 0);
+        expect(values[1]).toBeCloseTo(-40, 0);
+        expect(values[2]).toBeCloseTo(0, 0);
     });
 
     it('aligns peaks hop ticks with hop seconds conversions', async () => {

@@ -492,6 +492,14 @@ export class SceneRuntimeAdapter {
         if (!this.structureIndex || this.structureIndex.graphRevision !== state.graph.revision) {
             this.structureIndex = buildSceneStructureIndex(state.graph);
         }
+        const transientNodeTransforms = useSceneEditorStore.getState().transientNodeTransforms;
+        let resolvedTick: number | null = null;
+        const tickAtTargetTime = () => {
+            if (resolvedTick === null) {
+                resolvedTick = secondsToTicks(createTimingContext(useTimelineStore.getState().timeline), targetTime);
+            }
+            return resolvedTick;
+        };
         this.resolvedFrame = resolveSceneFrame({
             graph: state.graph,
             time: targetTime,
@@ -501,17 +509,15 @@ export class SceneRuntimeAdapter {
             structure: this.structureIndex,
             evaluateNode: (node) => {
                 const bindings = state.nodeBindings[node.id];
-                const transientTransform = useSceneEditorStore.getState().transientNodeTransforms[node.id];
+                const transientTransform = transientNodeTransforms[node.id];
                 if (!bindings && !transientTransform) return node;
                 const evaluated = {
                     ...node,
                     userNodeTransform: { ...node.userNodeTransform },
                 } as typeof node;
                 for (const [path, binding] of Object.entries(bindings ?? {})) {
-                    const timeline = useTimelineStore.getState().timeline;
-                    const tick = secondsToTicks(createTimingContext(timeline), targetTime);
                     const value = resolveBindingStateValue(binding, {
-                        tick,
+                        tick: tickAtTargetTime(),
                         macroValue: (macroId) => state.macros.byId[macroId]?.value,
                     });
                     if (value === undefined) continue;
@@ -673,71 +679,74 @@ export class SceneRuntimeAdapter {
             mutated = true;
         }
 
-        if (next.graph !== prev.graph) {
+        const graphChanged = next.graph !== prev.graph;
+        const previousOrder = this.orderedIds;
+        if (graphChanged) {
             this.orderedIds = deriveElementOrder(next.graph);
             mutated = true;
         }
-        if (next.graph !== prev.graph || next.nodeBindings !== prev.nodeBindings || next.macros !== prev.macros)
-            mutated = true;
+        if (graphChanged || next.nodeBindings !== prev.nodeBindings || next.macros !== prev.macros) mutated = true;
 
-        const nextOrder = deriveElementOrder(next.graph);
-        const prevOrder = deriveElementOrder(prev.graph);
-        const nextIds = new Set(nextOrder);
-        for (const id of prevOrder) {
-            if (!nextIds.has(id)) {
-                const entry = this.cache.get(id);
-                if (entry) {
-                    try {
-                        entry.element.dispose?.();
-                    } catch {}
-                    this.cache.delete(id);
-                    mutated = true;
+        if (graphChanged) {
+            const nextIds = new Set(this.orderedIds);
+            for (const id of previousOrder) {
+                if (!nextIds.has(id)) {
+                    const entry = this.cache.get(id);
+                    if (entry) {
+                        try {
+                            entry.element.dispose?.();
+                        } catch {}
+                        this.cache.delete(id);
+                        mutated = true;
+                    }
                 }
             }
         }
 
-        for (const id of nextOrder) {
-            const record = next.elements[id];
-            if (!record) continue;
-            const bindings = next.bindings.byElement[id] ?? {};
-            const entry = this.cache.get(id);
+        if (graphChanged || next.elements !== prev.elements || next.bindings !== prev.bindings) {
+            for (const id of this.orderedIds) {
+                const record = next.elements[id];
+                if (!record) continue;
+                const bindings = next.bindings.byElement[id] ?? {};
+                const entry = this.cache.get(id);
 
-            const typeChanged = record.type !== prev.elements[id]?.type;
-            const bindingsChanged = next.bindings.byElement[id] !== prev.bindings.byElement[id];
+                const typeChanged = record.type !== prev.elements[id]?.type;
+                const bindingsChanged = next.bindings.byElement[id] !== prev.bindings.byElement[id];
 
-            if (!entry || typeChanged) {
-                if (entry) {
-                    try {
-                        entry.element.dispose?.();
-                    } catch {}
-                }
-                const created = this.instantiateElement(record, bindings);
-                if (created) {
-                    this.cache.set(id, created);
-                    mutated = true;
-                }
-                continue;
-            }
-
-            if (bindingsChanged) {
-                const nextSignature = bindingsSignature(record.type, bindings);
-                if (nextSignature !== entry.signature) {
-                    try {
-                        const previousBindings = prev.bindings.byElement[id] ?? {};
-                        const removedKeys = Object.keys(previousBindings).filter((key) => !(key in bindings));
-                        entry.element.updateConfig(buildConfigPayload(record, bindings, removedKeys));
-                    } catch (error) {
-                        console.error('[SceneRuntimeAdapter] element update failed', { id, error });
-                        const recreated = this.instantiateElement(record, bindings);
-                        if (recreated) {
-                            this.cache.set(id, recreated);
-                            mutated = true;
-                        }
-                        continue;
+                if (!entry || typeChanged) {
+                    if (entry) {
+                        try {
+                            entry.element.dispose?.();
+                        } catch {}
                     }
-                    entry.signature = nextSignature;
-                    entry.version += 1;
-                    mutated = true;
+                    const created = this.instantiateElement(record, bindings);
+                    if (created) {
+                        this.cache.set(id, created);
+                        mutated = true;
+                    }
+                    continue;
+                }
+
+                if (bindingsChanged) {
+                    const nextSignature = bindingsSignature(record.type, bindings);
+                    if (nextSignature !== entry.signature) {
+                        try {
+                            const previousBindings = prev.bindings.byElement[id] ?? {};
+                            const removedKeys = Object.keys(previousBindings).filter((key) => !(key in bindings));
+                            entry.element.updateConfig(buildConfigPayload(record, bindings, removedKeys));
+                        } catch (error) {
+                            console.error('[SceneRuntimeAdapter] element update failed', { id, error });
+                            const recreated = this.instantiateElement(record, bindings);
+                            if (recreated) {
+                                this.cache.set(id, recreated);
+                                mutated = true;
+                            }
+                            continue;
+                        }
+                        entry.signature = nextSignature;
+                        entry.version += 1;
+                        mutated = true;
+                    }
                 }
             }
         }

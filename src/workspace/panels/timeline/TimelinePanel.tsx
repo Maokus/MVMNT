@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CANONICAL_PPQ } from '@core/timing/ppq';
 import { useTimelineStore } from '@state/timelineStore';
-import { selectTimeline } from '@selectors/timelineSelectors';
 import TransportControls from './TransportControls';
 import TrackList from './tracks/TrackList';
 import TrackLanes from './tracks/TrackLanes';
@@ -29,7 +28,6 @@ import { activateCommandSurface } from '@context/commands/commandContext';
 
 const TimelinePanel: React.FC = () => {
     const { visualizer } = useVisualizer();
-    const timeline = useTimelineStore(selectTimeline);
     const order = useTimelineStore((s) => s.tracksOrder);
     const tracksMap = useTimelineStore((s) => s.tracks);
     const trackIds = useMemo(() => order.filter((id) => !!tracksMap[id]), [order, tracksMap]);
@@ -80,9 +78,6 @@ const TimelinePanel: React.FC = () => {
             visualizer.setPlayRange?.(toSec(startTick), toSec(endTick));
         } catch {}
     }, [visualizer]);
-
-    // Suppress unused-variable warning; timeline subscription kept for reactivity
-    void timeline;
 
     return (
         <>
