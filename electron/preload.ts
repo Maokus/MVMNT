@@ -50,6 +50,7 @@ const api: MvmntDesktopApi = {
     },
     menu: {
         onCommand: (callback: (command: DesktopMenuCommand) => void) => subscribe('menu:command', callback),
+        setWorkspaceState: (state) => ipcRenderer.send('menu:workspace-state', state),
     },
     lifecycle: {
         onCloseRequest: (callback: () => void) => subscribe('lifecycle:close-request', callback),

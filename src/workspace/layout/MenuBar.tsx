@@ -9,16 +9,9 @@ import { easyModeTemplates } from '@workspace/templates/easyModeTemplates';
 import { useTemplateApply } from '@workspace/templates/useTemplateApply';
 import type { TemplateDefinition } from '@workspace/templates/types';
 import { matchesShortcut, useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
-import { BUILD_INFO } from '@app/build-info';
 import { Button } from '@workspace/components/Button';
 import { CommandContextMenu, type CommandMenuEntry } from '@workspace/components/CommandContextMenu';
 import { useDocumentSaveStatusStore } from '@state/documentSaveStatusStore';
-import {
-    useWorkspacePanelsStore,
-    WORKSPACE_PANEL_IDS,
-    WORKSPACE_PANEL_LABELS,
-    isPanelVisible,
-} from '@state/workspacePanelsStore';
 
 const DEFAULT_DOCUMENT_TITLE = 'MVMNT – Interactive MIDI Visualizer';
 
@@ -65,8 +58,6 @@ export function DocumentSaveStatus() {
 }
 
 interface MenuBarProps {
-    onHelp?: () => void;
-    onControls?: () => void;
     onCommunity?: () => void;
 }
 
@@ -74,7 +65,7 @@ interface MenuBarProps {
 const MenuButton: React.FC<{
     label: string;
     entries: readonly CommandMenuEntry[];
-    icon?: React.ReactNode;
+    icon: React.ReactNode;
 }> = ({ label, entries, icon }) => {
     const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
     const open = position !== null;
@@ -82,7 +73,7 @@ const MenuButton: React.FC<{
     return (
         <>
             <Button
-                variant={icon ? 'icon-lg' : 'ghost'}
+                variant="icon-lg"
                 aria-label={label}
                 title={label}
                 aria-haspopup="menu"
@@ -93,7 +84,7 @@ const MenuButton: React.FC<{
                     setPosition((previous) => (previous ? null : { x: rect.left, y: rect.bottom + 4 }));
                 }}
             >
-                {icon ?? label}
+                {icon}
             </Button>
             {position ? (
                 <CommandContextMenu
@@ -107,7 +98,7 @@ const MenuButton: React.FC<{
     );
 };
 
-const MenuBar: React.FC<MenuBarProps> = ({ onHelp, onControls, onCommunity }) => {
+const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
     const { sceneName, renameScene, saveToLocal, saveAs, isDirty, leaveWorkspace } = useScene();
     const navigate = useNavigate();
     const [isEditingName, setIsEditingName] = useState(false);
@@ -117,11 +108,6 @@ const MenuBar: React.FC<MenuBarProps> = ({ onHelp, onControls, onCommunity }) =>
     const templates = useMemo(() => easyModeTemplates, []);
     const hasTemplates = templates.length > 0;
     const applyTemplate = useTemplateApply();
-
-    const sections = useWorkspacePanelsStore((state) => state.sections);
-    const hidden = useWorkspacePanelsStore((state) => state.hidden);
-    const togglePanel = useWorkspacePanelsStore((state) => state.toggle);
-    const resetLayout = useWorkspacePanelsStore((state) => state.reset);
 
     const handleBrowseTemplates = useCallback(
         (template: TemplateDefinition) => applyTemplate(template),
@@ -172,22 +158,6 @@ const MenuBar: React.FC<MenuBarProps> = ({ onHelp, onControls, onCommunity }) =>
         if (await leaveWorkspace()) navigate('/');
     };
 
-    const viewEntries: CommandMenuEntry[] = [
-        ...WORKSPACE_PANEL_IDS.map((id) => ({
-            label: `${isPanelVisible(sections, hidden, id) ? '✓ ' : ''}${WORKSPACE_PANEL_LABELS[id]}`,
-            onSelect: () => togglePanel(id),
-        })),
-        { separator: true },
-        { label: 'Reset layout', onSelect: resetLayout },
-    ];
-
-    const helpEntries: CommandMenuEntry[] = [
-        { label: 'Getting Started', onSelect: () => onHelp?.() },
-        { label: 'Controls', shortcut: '?', onSelect: () => onControls?.() },
-        { separator: true },
-        { label: `MVMNT v${BUILD_INFO.displayVersion}`, disabled: true },
-    ];
-
     const sceneEntries: CommandMenuEntry[] = [
         { label: 'Save', shortcut: 'Mod+S', icon: <FaSave size={14} />, onSelect: () => void saveToLocal() },
         {
@@ -201,13 +171,9 @@ const MenuBar: React.FC<MenuBarProps> = ({ onHelp, onControls, onCommunity }) =>
     return (
         <>
             <div className="menu-bar">
-                <div className="menu-section quick-actions">
-                    <Link to="/" onClick={handleGoHome} title="Go to Home" style={{ display: 'inline-flex' }}>
-                        <img width="40" src={logo} style={{ cursor: 'pointer' }} alt="MVMNT" />
-                    </Link>
-                    <MenuButton label="View" entries={viewEntries} />
-                    <MenuButton label="Help" entries={helpEntries} />
-                </div>
+                <Link to="/" onClick={handleGoHome} title="Go to Home" className="justify-self-start">
+                    <img width="40" src={logo} alt="MVMNT" />
+                </Link>
 
                 <div className="menu-section scene-name-section">
                     <div className="scene-name-container">

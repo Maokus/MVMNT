@@ -1,20 +1,12 @@
 import { create } from 'zustand';
+import { WORKSPACE_PANEL_IDS, type WorkspacePanelId } from '../../electron/shared/desktop-api';
 
-export type WorkspacePanelId = 'assets' | 'elements' | 'properties' | 'macros';
+export { WORKSPACE_PANEL_IDS, WORKSPACE_PANEL_LABELS, type WorkspacePanelId } from '../../electron/shared/desktop-api';
 export type DockSide = 'left' | 'right' | 'top' | 'bottom';
 export type VerticalDockSide = 'left' | 'right';
 export type HorizontalDockSide = 'top' | 'bottom';
 
 export const DOCK_SIDES: DockSide[] = ['left', 'right', 'top', 'bottom'];
-
-export const WORKSPACE_PANEL_IDS: WorkspacePanelId[] = ['assets', 'elements', 'properties', 'macros'];
-
-export const WORKSPACE_PANEL_LABELS: Record<WorkspacePanelId, string> = {
-    assets: 'Assets',
-    elements: 'Elements',
-    properties: 'Properties',
-    macros: 'Macros',
-};
 
 export interface DockSection {
     tabs: WorkspacePanelId[];

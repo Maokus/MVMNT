@@ -27,8 +27,8 @@ import { InsertKeyframeController } from './InsertKeyframeController';
 import { TemplateInitializer } from './TemplateInitializer';
 import { MissingFontsBanner } from '@workspace/components/MissingFontsBanner';
 import { ControlsModal } from '@workspace/modals/ControlsModal';
-import { isTextEditingTarget, matchesShortcut, useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
 import { useWorkspacePanelsStore } from '@state/workspacePanelsStore';
+import { useWorkspaceMenu } from '@workspace/layout/useWorkspaceMenu';
 import { clamp } from '@math/transforms/numeric';
 
 const TIMELINE_MIN_HEIGHT = 160;
@@ -112,39 +112,18 @@ const MidiVisualizerInner: React.FC = () => {
         return undefined;
     }, [getTimelineBounds]);
 
-    // Keyboard / native-menu access to the help overlay and controls reference.
-    useGlobalShortcut({
-        id: 'document.controls',
-        domain: 'document',
-        enabled: !showControlsModal,
-        matches: (event) =>
-            !isTextEditingTarget(event.target) &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            (event.key === '?' || (event.code === 'Slash' && event.shiftKey)),
-        handle: (event) => {
-            event.preventDefault();
-            setShowControlsModal(true);
-            return true;
-        },
-    });
-
     const handleGoCommunity = useCallback(async () => {
         if (await leaveWorkspace()) navigate('/community');
     }, [leaveWorkspace, navigate]);
 
-    // Native menu entries live in the OS-level bar and reach the renderer as commands.
-    const menuActionRef = useRef<(command: string) => void>(() => {});
-    menuActionRef.current = (command) => {
-        if (command === 'help') onboarding.openWelcome();
-        else if (command === 'controls') setShowControlsModal(true);
-        else if (command === 'community') void handleGoCommunity();
-    };
-    useEffect(() => {
-        const unsubscribe = window.mvmntDesktop?.menu.onCommand((command) => menuActionRef.current(command));
-        return () => unsubscribe?.();
-    }, []);
+    useWorkspaceMenu(
+        {
+            help: onboarding.openWelcome,
+            controls: () => setShowControlsModal(true),
+            community: () => void handleGoCommunity(),
+        },
+        showControlsModal
+    );
 
     const proceedSmallScreen = () => {
         try {
@@ -190,11 +169,7 @@ const MidiVisualizerInner: React.FC = () => {
     return (
         <div className="app-container" data-tutorial-step={onboarding.step ?? undefined}>
             <TemplateLoadingOverlay />
-            <MenuBar
-                onHelp={() => onboarding.openWelcome()}
-                onControls={() => setShowControlsModal(true)}
-                onCommunity={() => void handleGoCommunity()}
-            />
+            <MenuBar onCommunity={() => void handleGoCommunity()} />
             <MissingFontsBanner />
             <SceneSelectionProvider>
                 <>

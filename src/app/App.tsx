@@ -166,6 +166,7 @@ export function App() {
         const desktop = window.mvmntDesktop;
         if (!desktop || location.pathname === '/workspace') return;
         return desktop.menu.onCommand((command) => {
+            if (command === 'community') navigate('/community');
             if (command === 'new') {
                 void desktop.documents.clearActivePath().then(() => {
                     stagePendingDocumentAnalytics({ createdEntryPoint: 'desktop_menu' });
