@@ -5,6 +5,8 @@ import { useSceneSelection } from '@context/SceneSelectionContext';
 // (Former inline math-related logic moved to canvasInteractionUtils)
 import { onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp, onCanvasMouseLeave } from './canvasInteractionUtils';
 import { useTimelineStore } from '@state/timelineStore';
+import { useSelectionStore } from '@state/selectionStore';
+import { useWorkspacePanelsStore, type WorkspacePanelId } from '@state/workspacePanelsStore';
 import { useVisualAssetRegistryStore } from '@state/visualAssetRegistryStore';
 import { DRAG_ASSET_TYPE } from '../asset-manager/AssetManagerPanel';
 import { CreateElementPopup } from '@workspace/panels/scene-element';
@@ -19,6 +21,13 @@ interface PreviewPanelProps {
 }
 
 const READY_SIMULATION: SceneSimulationReadiness = Object.freeze({ status: 'ready', affected: Object.freeze([]) });
+
+function activatePreviewProperties() {
+    // A dropped image can finish loading after focus has moved to a dock panel.
+    const focusedPanel = document.activeElement?.closest<HTMLElement>('[data-panel-body]')?.dataset.panelBody as
+        WorkspacePanelId | undefined;
+    useWorkspacePanelsStore.getState().activateIfAvailable('properties', focusedPanel);
+}
 
 function simulationStatusText(readiness: SceneSimulationReadiness): string {
     const count = readiness.affected.length;
@@ -375,19 +384,36 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
     depsRef.current = handlerDeps;
 
     const draggingRef = useRef(false);
+    const selectedNodeOnPressRef = useRef<string | undefined>(undefined);
+
+    const createPreviewElement = (...args: Parameters<typeof addElement>) => {
+        const created = addElement(...args);
+        if (created && !draggingRef.current && !isMiddlePanningRef.current) {
+            activatePreviewProperties();
+        }
+    };
 
     const handleCanvasMouseMoveWindow = useCallback((event: MouseEvent) => {
         if (!draggingRef.current) return;
         onCanvasMouseMove(event, depsRef.current);
     }, []);
 
-    const handleCanvasMouseUpWindow = useCallback(
-        (event: MouseEvent) => {
-            if (!draggingRef.current) return;
+    const finishCanvasGesture = useCallback(
+        (event: MouseEvent | React.MouseEvent) => {
+            if (event.button !== 0 || !draggingRef.current) return;
             draggingRef.current = false;
-            onCanvasMouseUp(event, depsRef.current);
             window.removeEventListener('mousemove', handleCanvasMouseMoveWindow);
-            window.removeEventListener('mouseup', handleCanvasMouseUpWindow);
+            window.removeEventListener('mouseup', finishCanvasGesture);
+
+            const selectedNode = selectedNodeOnPressRef.current;
+            selectedNodeOnPressRef.current = undefined;
+            const marqueeSelected = onCanvasMouseUp(event, depsRef.current);
+            if (
+                marqueeSelected ||
+                (selectedNode && useSelectionStore.getState().selectedNodeIds.includes(selectedNode))
+            ) {
+                activatePreviewProperties();
+            }
         },
         [handleCanvasMouseMoveWindow]
     );
@@ -395,9 +421,9 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
     useEffect(() => {
         return () => {
             window.removeEventListener('mousemove', handleCanvasMouseMoveWindow);
-            window.removeEventListener('mouseup', handleCanvasMouseUpWindow);
+            window.removeEventListener('mouseup', finishCanvasGesture);
         };
-    }, [handleCanvasMouseMoveWindow, handleCanvasMouseUpWindow]);
+    }, [handleCanvasMouseMoveWindow, finishCanvasGesture]);
 
     // Middle-pan: paint each pixel synchronously via direct style write, but sync
     // React state at most once per frame. Pan feel stays 1:1 while renders drop
@@ -485,19 +511,13 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
         e.preventDefault();
         draggingRef.current = true;
         window.addEventListener('mousemove', handleCanvasMouseMoveWindow);
-        window.addEventListener('mouseup', handleCanvasMouseUpWindow);
-        onCanvasMouseDown(e, handlerDeps);
+        window.addEventListener('mouseup', finishCanvasGesture);
+        selectedNodeOnPressRef.current = onCanvasMouseDown(e, handlerDeps);
     };
 
     const handleCanvasMouseMove = (e: React.MouseEvent) => {
         if (isMiddlePanningRef.current) return;
         onCanvasMouseMove(e, handlerDeps);
-    };
-    const handleCanvasMouseUp = (e: React.MouseEvent) => {
-        draggingRef.current = false;
-        window.removeEventListener('mousemove', handleCanvasMouseMoveWindow);
-        window.removeEventListener('mouseup', handleCanvasMouseUpWindow);
-        onCanvasMouseUp(e, handlerDeps);
     };
     const handleCanvasMouseLeave = (e: React.MouseEvent) => onCanvasMouseLeave(e, handlerDeps);
 
@@ -530,7 +550,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
             img.onload = () => {
                 if (isObjectUrl) URL.revokeObjectURL(url);
                 if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                    addElement('image', {
+                    createPreviewElement('image', {
                         imageSource: assetId,
                         offsetX,
                         offsetY,
@@ -538,16 +558,16 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
                         height: img.naturalHeight,
                     });
                 } else {
-                    addElement('image', { imageSource: assetId, offsetX, offsetY });
+                    createPreviewElement('image', { imageSource: assetId, offsetX, offsetY });
                 }
             };
             img.onerror = () => {
                 if (isObjectUrl) URL.revokeObjectURL(url);
-                addElement('image', { imageSource: assetId, offsetX, offsetY });
+                createPreviewElement('image', { imageSource: assetId, offsetX, offsetY });
             };
             img.src = url;
         } else {
-            addElement('image', { imageSource: assetId, offsetX, offsetY });
+            createPreviewElement('image', { imageSource: assetId, offsetX, offsetY });
         }
     };
 
@@ -591,7 +611,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
                 onMouseUp={
                     interactive
                         ? (e) => {
-                              if (e.target !== canvasRef.current) handleCanvasMouseUp(e);
+                              if (e.target !== canvasRef.current) finishCanvasGesture(e);
                           }
                         : undefined
                 }
@@ -626,7 +646,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
                     }}
                     onMouseDown={interactive ? handleCanvasMouseDown : undefined}
                     onMouseMove={interactive ? handleCanvasMouseMove : undefined}
-                    onMouseUp={interactive ? handleCanvasMouseUp : undefined}
+                    onMouseUp={interactive ? finishCanvasGesture : undefined}
                     onDragOver={interactive ? handleDragOver : undefined}
                 ></canvas>
                 <canvas
@@ -639,7 +659,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
             {createElementPopupPosition && (
                 <CreateElementPopup
                     position={createElementPopupPosition}
-                    onAddElement={addElement}
+                    onAddElement={createPreviewElement}
                     onClose={() => setCreateElementPopupPosition(null)}
                 />
             )}

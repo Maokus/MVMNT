@@ -403,7 +403,13 @@ function attemptHandleHit(vis: any, x: number, y: number): boolean {
     return false;
 }
 
-function performElementHitTest(vis: any, x: number, y: number, deps: InteractionDeps, _toggle = false) {
+function performElementHitTest(
+    vis: any,
+    x: number,
+    y: number,
+    deps: InteractionDeps,
+    toggle = false
+): { elementId: string; nodeId: string; selectedNodeId?: string } | null {
     const { selectElement } = deps;
     const boundsList = vis.getElementBoundsAtTime(vis.getCurrentTime?.() ?? 0);
     const hit = elementHitTest(boundsList, x, y);
@@ -411,16 +417,16 @@ function performElementHitTest(vis: any, x: number, y: number, deps: Interaction
         const scene = useSceneStore.getState();
         const ownerNodeId = hit.nodeId ?? scene.nodeIdByElementId[hit.id];
         const ownerRecord = vis.getResolvedSceneFrame?.(vis.getCurrentTime?.() ?? 0)?.byNodeId?.get(ownerNodeId);
-        if (!ownerNodeId || ownerRecord?.effectiveLocked) return false;
+        if (!ownerNodeId || ownerRecord?.effectiveLocked) return null;
         const nodeTransform =
             ownerRecord?.node?.userNodeTransform ??
             (hit.nodeId ? useSceneStore.getState().graph.nodesById[hit.nodeId]?.userNodeTransform : undefined);
         const selectedBeforeHit = useSelectionStore.getState().selectedNodeIds;
-        const hitBelongsToSelection = selectedBeforeHit.some(
+        const hitBelongsToSelection = selectedBeforeHit.find(
             (selectedNodeId) =>
                 selectedNodeId === ownerNodeId || isNodeAncestor(scene.graph, selectedNodeId, ownerNodeId)
         );
-        if (_toggle && deps.selectNode) deps.selectNode(ownerNodeId, { toggle: true });
+        if (toggle && deps.selectNode) deps.selectNode(ownerNodeId, { toggle: true });
         else if (!hitBelongsToSelection) selectElement(hit.id);
         const nodeIds = useSelectionStore.getState().selectedNodeIds;
         const selection = nodeIds.length ? vis.getNodeSelectionAtTime?.(nodeIds, vis.getCurrentTime?.() ?? 0) : null;
@@ -454,7 +460,12 @@ function performElementHitTest(vis: any, x: number, y: number, deps: Interaction
                   }
                 : {}),
         };
-        return hit;
+        const selectionCandidate = toggle ? ownerNodeId : (hitBelongsToSelection ?? ownerNodeId);
+        return {
+            elementId: hit.id,
+            nodeId: ownerNodeId,
+            selectedNodeId: nodeIds.includes(selectionCandidate) ? selectionCandidate : undefined,
+        };
     } else {
         selectElement(null);
         vis.setInteractionState({ hoverElementId: null, draggingElementId: null, activeHandle: null, snapGuides: [] });
@@ -666,7 +677,8 @@ function focusTextPropertyInput() {
 
 type CanvasMouseEvent = MouseEvent | ReactMouseEvent;
 
-export function onCanvasMouseDown(e: CanvasMouseEvent, deps: InteractionDeps) {
+// Report the selected hit so the workspace can react after the gesture ends.
+export function onCanvasMouseDown(e: CanvasMouseEvent, deps: InteractionDeps): string | undefined {
     const button = e.button ?? 0;
     if (button !== 0) return;
 
@@ -686,7 +698,7 @@ export function onCanvasMouseDown(e: CanvasMouseEvent, deps: InteractionDeps) {
         vis.setInteractionState({ marqueeBounds: { x, y, width: 0, height: 0 } });
     }
 
-    const clickedElementId = hit?.id ?? null;
+    const clickedElementId = hit?.elementId ?? null;
 
     // --- Double click detection for in-canvas text editing ---
     // We store last click timestamp + element id on the visualizer instance to avoid module globals.
@@ -742,7 +754,7 @@ export function onCanvasMouseDown(e: CanvasMouseEvent, deps: InteractionDeps) {
                 };
 
                 scheduleFocus();
-                return; // swallow event for double-click editing path
+                return hit?.nodeId;
             }
         } catch (err) {
             // Non-fatal; fall back to normal behavior
@@ -750,6 +762,7 @@ export function onCanvasMouseDown(e: CanvasMouseEvent, deps: InteractionDeps) {
             console.warn('[canvasInteraction] double-click text edit failed', err);
         }
     }
+    return hit?.selectedNodeId;
 }
 
 export function onCanvasMouseMove(e: CanvasMouseEvent, deps: InteractionDeps) {
@@ -766,6 +779,7 @@ export function onCanvasMouseMove(e: CanvasMouseEvent, deps: InteractionDeps) {
             const store = useSceneStore.getState();
             const ids = marqueeNodeIds(frame, selection.editingContainerId ?? store.graph.rootId, meta.start, meta.end);
             selection.selectSceneNodes(ids, ids.at(-1) ?? null);
+            meta.selectedNodeIds = useSelectionStore.getState().selectedNodeIds;
         }
         vis.setInteractionState({
             marqueeBounds: {
@@ -786,11 +800,13 @@ export function onCanvasMouseMove(e: CanvasMouseEvent, deps: InteractionDeps) {
 export function onCanvasMouseUp(_e: CanvasMouseEvent, deps: InteractionDeps) {
     const { visualizer: vis } = deps;
     if (!vis) return;
+    const marqueeSelection: string[] | undefined = vis._marqueeMeta?.selectedNodeIds;
     if (vis._marqueeMeta) {
         vis._marqueeMeta = null;
         vis.setInteractionState({ marqueeBounds: null });
     } else finalizeDrag(vis, deps);
     updateCursor(vis, 'default');
+    return Boolean(marqueeSelection?.length && marqueeSelection === useSelectionStore.getState().selectedNodeIds);
 }
 
 export function onCanvasMouseLeave(_e: CanvasMouseEvent, deps: InteractionDeps) {

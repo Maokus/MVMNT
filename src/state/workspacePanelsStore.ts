@@ -238,6 +238,7 @@ interface WorkspacePanelsState {
     dragging: WorkspacePanelId | null;
     toggle: (id: WorkspacePanelId) => void;
     activate: (id: WorkspacePanelId) => void;
+    activateIfAvailable: (id: WorkspacePanelId, origin?: WorkspacePanelId) => void;
     moveTab: (id: WorkspacePanelId, drop: TabDrop) => void;
     setWidth: (side: VerticalDockSide, width: number) => void;
     setHeight: (side: HorizontalDockSide, height: number) => void;
@@ -292,6 +293,17 @@ export const useWorkspacePanelsStore = create<WorkspacePanelsState>((set, get) =
                     hidden: { ...state.hidden, [id]: false },
                     sections: withActive(state.sections, side, index, id),
                 };
+            }),
+        activateIfAvailable: (id, origin) =>
+            set((state) => {
+                if (state.hidden[id] || state.dragging) return state;
+                const { sections } = state;
+                const side = panelSide(sections, id);
+                const index = panelSectionIndex(sections, side, id);
+                if (index < 0) return state;
+                const section = sections[side][index];
+                if (section.active === id || (origin && section.tabs.includes(origin))) return state;
+                return { sections: withActive(sections, side, index, id) };
             }),
         moveTab: (id, { side, sectionIndex, tabIndex, split }) =>
             set((state) => {

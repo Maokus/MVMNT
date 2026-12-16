@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetGlobalShortcutsForTest } from '@context/shortcuts/shortcutRegistry';
 import { useTimelineStore } from '@state/timelineStore';
+import { useWorkspacePanelsStore } from '@state/workspacePanelsStore';
 import { DRAG_ASSET_TYPE } from '../asset-manager/AssetManagerPanel';
 import PreviewPanel from './PreviewPanel';
 
@@ -61,6 +62,7 @@ describe('PreviewPanel element creation shortcut', () => {
         mocks.selectElement.mockReset();
         mocks.visualizer = null;
         mocks.selectedNodeIds = [];
+        useWorkspacePanelsStore.getState().reset();
         globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
         useTimelineStore.setState((state) => ({
             transport: { ...state.transport, isPlaying: false },
@@ -74,6 +76,7 @@ describe('PreviewPanel element creation shortcut', () => {
     });
 
     it('opens Shift+A only while the preview is the active editor and creates the chosen element', () => {
+        mocks.addElement.mockReturnValue(true);
         const { container } = render(<PreviewPanel />);
         const preview = container.querySelector('.preview-panel')!;
 
@@ -99,6 +102,7 @@ describe('PreviewPanel element creation shortcut', () => {
         fireEvent.click(screen.getByText('Basic Shapes').closest('button')!);
         expect(mocks.addElement).toHaveBeenCalledOnce();
         expect(mocks.addElement).toHaveBeenCalledWith('basicShapes');
+        expect(useWorkspacePanelsStore.getState().sections.right[0].active).toBe('properties');
         expect(screen.queryByRole('dialog', { name: 'Add Element' })).not.toBeInTheDocument();
     });
 
@@ -476,8 +480,18 @@ describe('PreviewPanel element creation shortcut', () => {
         expect(canvas.style.transform).toBe('translate(-20px, 15px) scale(1)');
     });
 
-    it('adds a dropped asset only once when the drop starts on the canvas', () => {
-        const { container } = render(<PreviewPanel />);
+    it.each([false, true])('adds a dropped asset once when another panel has focus set to %s', (panelFocused) => {
+        mocks.addElement.mockReturnValue(true);
+        const { container } = render(
+            <>
+                <PreviewPanel />
+                <div data-panel-body="elements">
+                    <input aria-label="Element name" />
+                </div>
+            </>
+        );
+        const input = screen.getByRole('textbox', { name: 'Element name' });
+        if (panelFocused) input.focus();
         const canvas = container.querySelector<HTMLCanvasElement>('#canvas')!;
         vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
             left: 0,
@@ -507,5 +521,9 @@ describe('PreviewPanel element creation shortcut', () => {
             offsetX: 100,
             offsetY: 200,
         });
+        expect(useWorkspacePanelsStore.getState().sections.right[0].active).toBe(
+            panelFocused ? 'elements' : 'properties'
+        );
+        if (panelFocused) expect(input).toHaveFocus();
     });
 });

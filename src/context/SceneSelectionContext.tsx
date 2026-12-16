@@ -79,7 +79,7 @@ interface SceneSelectionActions {
         changes: { [key: string]: any },
         options?: Omit<SceneCommandOptions, 'source'>
     ) => void;
-    addElement: (elementType: string, initialConfig?: Record<string, unknown>) => void;
+    addElement: (elementType: string, initialConfig?: Record<string, unknown>) => boolean;
     incrementPropertyPanelRefresh: () => void;
     toggleElementVisibility: (elementId: string) => void;
     moveElement: (elementId: string, newIndex: number) => void;
@@ -356,7 +356,7 @@ export function SceneSelectionProvider({ children }: SceneSelectionProviderProps
                 { type: 'addElement', elementType, elementId: uniqueId, config: initialConfig, targetIndex },
                 'SceneSelectionContext.addElement'
             );
-            if (!created) return;
+            if (!created) return false;
 
             if (visualizer?.invalidateRender) visualizer.invalidateRender();
             setPropertyPanelRefresh((prev) => prev + 1);
@@ -386,6 +386,7 @@ export function SceneSelectionProvider({ children }: SceneSelectionProviderProps
                 );
                 setTrackInputPopup(unresolved.length ? { elementId: uniqueId, trackInputs: unresolved } : null);
             }
+            return true;
         },
         [generateUniqueElementId, runSceneCommand, visualizer, selectElement]
     );

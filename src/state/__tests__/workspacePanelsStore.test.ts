@@ -6,6 +6,7 @@ import {
     normalizeSectionWeights,
     panelSide,
     sectionsFromStored,
+    DOCK_SIDES,
     WORKSPACE_PANEL_IDS,
     type DockSections,
 } from '../workspacePanelsStore';
@@ -15,6 +16,77 @@ const baseSections = (): DockSections => ({
     right: [{ tabs: ['elements', 'properties', 'macros'], active: 'elements' }],
     top: [],
     bottom: [],
+});
+
+describe('conditional panel activation', () => {
+    beforeEach(reset);
+
+    it('leaves the default tab group in place when the selection came from Elements', () => {
+        const before = useWorkspacePanelsStore.getState();
+        before.activateIfAvailable('properties', 'elements');
+        expect(useWorkspacePanelsStore.getState()).toBe(before);
+    });
+
+    it.each(DOCK_SIDES)('activates Properties in a different section of the %s dock', (side) => {
+        const store = useWorkspacePanelsStore.getState();
+        store.moveTab('elements', { side, sectionIndex: 0, tabIndex: 0, split: true });
+        store.moveTab('properties', { side, sectionIndex: 1, tabIndex: 0, split: true });
+        const sectionIndex = useWorkspacePanelsStore
+            .getState()
+            .sections[side].findIndex((section) => section.tabs.includes('properties'));
+        store.moveTab('assets', { side, sectionIndex, tabIndex: 1, split: false });
+        const before = useWorkspacePanelsStore.getState();
+
+        before.activateIfAvailable('properties', 'elements');
+
+        const after = useWorkspacePanelsStore.getState();
+        const target = after.sections[side].find((section) => section.tabs.includes('properties'));
+        expect(target?.active).toBe('properties');
+        expect(after.sections[side].find((section) => section.tabs.includes('elements'))?.active).toBe('elements');
+        for (const edge of DOCK_SIDES) {
+            expect(after.sections[edge].map((section) => section.tabs)).toEqual(
+                before.sections[edge].map((section) => section.tabs)
+            );
+        }
+        expect(after.hidden).toBe(before.hidden);
+        expect(after.widths).toBe(before.widths);
+        expect(after.heights).toBe(before.heights);
+        expect(after.sectionWeights).toBe(before.sectionWeights);
+    });
+
+    it('leaves an already active panel untouched', () => {
+        useWorkspacePanelsStore.getState().activate('properties');
+        const before = useWorkspacePanelsStore.getState();
+        before.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(before);
+    });
+
+    it('leaves a hidden panel closed and still lets explicit activation reopen it', () => {
+        useWorkspacePanelsStore.getState().toggle('properties');
+        const before = useWorkspacePanelsStore.getState();
+        before.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(before);
+
+        before.activate('properties');
+        const after = useWorkspacePanelsStore.getState();
+        expect(after.hidden.properties).toBe(false);
+        expect(after.sections.right[0].active).toBe('properties');
+    });
+
+    it('does not create a missing panel or switch tabs during a dock drag', () => {
+        useWorkspacePanelsStore.getState().setDragging('elements');
+        const dragging = useWorkspacePanelsStore.getState();
+        dragging.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(dragging);
+
+        useWorkspacePanelsStore.setState({
+            dragging: null,
+            sections: { ...baseSections(), right: [{ tabs: ['elements'], active: 'elements' }] },
+        });
+        const missing = useWorkspacePanelsStore.getState();
+        missing.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(missing);
+    });
 });
 
 const reset = () =>

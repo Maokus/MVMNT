@@ -21,6 +21,7 @@ import { useSceneStore } from '@state/sceneStore';
 import { sceneElementRegistry } from '@core/scene/registry';
 import { getSceneElementIcon } from './icons/elementIcon';
 import { useSelectionStore } from '@state/selectionStore';
+import { useWorkspacePanelsStore } from '@state/workspacePanelsStore';
 import {
     isNodeAncestor,
     isNodeEffectivelyLocked,
@@ -48,6 +49,12 @@ const sceneMenuEntries = [
     { commandId: SCENE_COMMANDS.ungroup },
     { commandId: SCENE_COMMANDS.delete, danger: true },
 ];
+
+function activatePropertiesForNode(nodeId: string) {
+    if (useSelectionStore.getState().selectedNodeIds.includes(nodeId)) {
+        useWorkspacePanelsStore.getState().activateIfAvailable('properties', 'elements');
+    }
+}
 
 export type DropPosition = 'before' | 'inside' | 'after';
 
@@ -196,6 +203,7 @@ export function NodeRow({ graph, node, siblingIds, depth }: NodeRowProps) {
             range: event.shiftKey,
             siblingIds: [...siblingIds].reverse(),
         });
+        activatePropertiesForNode(node.id);
     };
     const command = (type: 'visible' | 'locked') => {
         dispatchSceneCommand(
@@ -502,6 +510,7 @@ export function SceneNodeTree() {
         if (target) {
             event.preventDefault();
             selectNode(target);
+            activatePropertiesForNode(target);
             focusActive();
         }
     };
