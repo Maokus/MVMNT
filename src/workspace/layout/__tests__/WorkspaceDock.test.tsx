@@ -85,6 +85,9 @@ const layoutDock = (container: HTMLElement, side: 'left' | 'right') => {
         const height = body.height / sectionEls.length;
         stub(sectionEl, rect(DOCK[side].left, top, DOCK[side].width, height));
         stub(sectionEl.querySelector('[data-dock-strip]'), rect(DOCK[side].left, top, DOCK[side].width, 26));
+        sectionEl.querySelectorAll('[data-panel-id]').forEach((tab, tabIndex) => {
+            stub(tab, rect(DOCK[side].left + 4 + 64 * tabIndex, top + 3, 60, 20));
+        });
     });
     return dock;
 };
@@ -142,20 +145,7 @@ describe('WorkspaceDock tab dragging', () => {
         expect(top + bottom).toBeCloseTo(2, 5);
     });
 
-    it('shows the drag chip and no insertion line while reordering inside its own section', async () => {
-        const { container, getByRole } = render(<WorkspaceDock side="right" />);
-        layoutDock(container, 'right');
-        const tab = getByRole('tab', { name: 'Properties' });
-
-        fireEvent.pointerDown(tab, { button: 0, clientX: 900, clientY: 80 });
-        fireEvent.pointerMove(window, { clientX: 908, clientY: 80 });
-
-        await waitFor(() => expect(container.querySelector('[data-drag-chip="true"]')).not.toBeNull());
-        expect(container.querySelector('[data-drop-line="true"]')).toBeNull();
-        expect(container.querySelector('[data-dock-guide]')).toBeNull();
-    });
-
-    it('splits the opposite dock in half when a tab is dropped on its panel body', async () => {
+    it('marks the bottom boundary when inserting a section below another panel', async () => {
         const { container, getByRole } = render(
             <>
                 <WorkspaceDock side="left" />
@@ -175,9 +165,11 @@ describe('WorkspaceDock tab dragging', () => {
             return el;
         })) as HTMLElement;
         expect(zone.style.left).toBe('0px');
-        expect(zone.style.top).toBe('344px');
+        expect(zone).toHaveAttribute('data-drop-kind', 'section');
+        expect(zone.style.top).toBe('70px');
         expect(zone.style.width).toBe('220px');
-        expect(zone.style.height).toBe('274px');
+        expect(zone.querySelector('[data-drop-line="horizontal"]')).toHaveStyle({ top: '548px' });
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('New section below Assets');
 
         fireEvent.pointerUp(window, { clientX: 100, clientY: 400 });
 
@@ -218,18 +210,15 @@ describe('WorkspaceDock tab dragging', () => {
         );
         layoutDock(container, 'left');
         layoutDock(container, 'right');
-        const tabRects: Array<[string, number]> = [
-            ['elements', 704],
-            ['properties', 764],
-        ];
-        for (const [id, left] of tabRects) {
-            stub(container.querySelector(`[data-panel-id="${id}"]`), rect(left, 70, 60, 26));
-        }
         const tab = getByRole('tab', { name: 'Assets' });
 
         fireEvent.pointerDown(tab, { button: 0, clientX: 100, clientY: 80 });
         fireEvent.pointerMove(window, { clientX: 760, clientY: 80 });
-        await waitFor(() => expect(container.querySelector('[data-drop-line="true"]')).not.toBeNull());
+        const target = container.querySelector('[data-dock-target="right"]');
+        expect(target).toHaveAttribute('data-drop-kind', 'tabs');
+        expect(target).toHaveStyle({ top: '70px', height: '26px' });
+        expect(target?.querySelector('[data-drop-line="vertical"]')).toHaveStyle({ left: '66px' });
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('Before Properties');
         fireEvent.pointerUp(window, { clientX: 760, clientY: 80 });
 
         await waitFor(() =>
@@ -240,48 +229,96 @@ describe('WorkspaceDock tab dragging', () => {
         expect(useWorkspacePanelsStore.getState().sections.left).toEqual([]);
     });
 
-    it('re-docks a tab into a dock that has no panel yet', async () => {
+    it('shows the visible order before and after a same-strip reorder around a hidden tab', () => {
+        useWorkspacePanelsStore.setState({
+            sections: {
+                ...sections(),
+                right: [{ tabs: ['elements', 'macros', 'properties'], active: 'elements' }],
+            },
+        });
         const { container, getByRole } = render(<WorkspaceDock side="right" />);
-        const tab = getByRole('tab', { name: 'Properties' });
+        layoutDock(container, 'right');
+        const tab = getByRole('tab', { name: 'Elements' });
 
-        fireEvent.pointerDown(tab, { button: 0, clientX: 900, clientY: 80 });
-        fireEvent.pointerMove(window, { clientX: 100, clientY: 300 });
+        fireEvent.pointerDown(tab, { button: 0, clientX: 730, clientY: 80 });
+        fireEvent.pointerMove(window, { clientX: 750, clientY: 80 });
+        expect(container.querySelector('[data-dock-target]')).toBeNull();
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('Stays in place');
 
-        const zone = (await waitFor(() => {
-            const el = container.querySelector('[data-dock-target="left"]');
-            if (!el) throw new Error('drop highlight missing');
-            return el;
-        })) as HTMLElement;
-        expect(zone.style.left).toBe('0px');
-        expect(zone.style.top).toBe('48px');
-        expect(zone.style.width).toBe('220px');
-        expect(zone.style.height).toBe('720px');
+        fireEvent.pointerMove(window, { clientX: 830, clientY: 80 });
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('After Properties');
+        expect(container.querySelector('[data-drop-line="vertical"]')).toHaveStyle({ left: '128px' });
+        expect(useWorkspacePanelsStore.getState().sections.right[0].tabs).toEqual(['elements', 'macros', 'properties']);
 
-        fireEvent.pointerUp(window, { clientX: 100, clientY: 300 });
-
-        await waitFor(() =>
-            expect(useWorkspacePanelsStore.getState().sections.left).toEqual([
-                { tabs: ['assets', 'properties'], active: 'properties' },
-            ])
-        );
+        fireEvent.pointerUp(window, { clientX: 830, clientY: 80 });
+        expect(useWorkspacePanelsStore.getState().sections.right[0].tabs).toEqual(['macros', 'properties', 'elements']);
+        expect(container.querySelector('[data-drag-chip]')).toBeNull();
     });
 
-    it('reorders the dragged tab on release', async () => {
+    it('anchors a split to the remaining section when its source section disappears', () => {
+        useWorkspacePanelsStore.setState({
+            sections: {
+                ...sections(),
+                right: [
+                    { tabs: ['properties'], active: 'properties' },
+                    { tabs: ['elements', 'macros'], active: 'elements' },
+                ],
+            },
+        });
         const { container, getByRole } = render(<WorkspaceDock side="right" />);
         layoutDock(container, 'right');
         const tab = getByRole('tab', { name: 'Properties' });
 
-        fireEvent.pointerDown(tab, { button: 0, clientX: 900, clientY: 80 });
-        fireEvent.pointerMove(window, { clientX: 908, clientY: 80 });
-        fireEvent.pointerUp(window, { clientX: 908, clientY: 80 });
+        fireEvent.pointerDown(tab, { button: 0, clientX: 730, clientY: 80 });
+        fireEvent.pointerMove(window, { clientX: 730, clientY: 200 });
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('Stays in place');
 
-        await waitFor(() =>
-            expect(useWorkspacePanelsStore.getState().sections.right[0].tabs).toEqual([
-                'elements',
-                'macros',
-                'properties',
-            ])
-        );
+        fireEvent.pointerMove(window, { clientX: 730, clientY: 550 });
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('New section below Elements');
+        expect(container.querySelector('[data-dock-target]')).toHaveStyle({ top: '344px', height: '274px' });
+        expect(container.querySelector('[data-drop-line="horizontal"]')).toHaveStyle({ top: '274px' });
+
+        fireEvent.pointerUp(window, { clientX: 730, clientY: 550 });
+        expect(useWorkspacePanelsStore.getState().sections.right.map(({ tabs }) => tabs)).toEqual([
+            ['elements', 'macros'],
+            ['properties'],
+        ]);
+    });
+
+    it.each(['cancel', 'release outside'] as const)(
+        'clears a valid drop preview on %s without moving the tab',
+        (finish) => {
+            const { container, getByRole } = render(<WorkspaceDock side="right" />);
+            layoutDock(container, 'right');
+            const tab = getByRole('tab', { name: 'Properties' });
+            const before = useWorkspacePanelsStore.getState().sections;
+
+            fireEvent.pointerDown(tab, { button: 0, clientX: 790, clientY: 80 });
+            fireEvent.pointerMove(window, { clientX: 790, clientY: 200 });
+            expect(container.querySelector('[data-drop-description]')).toHaveTextContent('New section above Elements');
+
+            if (finish === 'cancel') {
+                fireEvent.pointerCancel(window, { clientX: 790, clientY: 200 });
+            } else {
+                fireEvent.pointerUp(window, { clientX: 790, clientY: 20 });
+            }
+            expect(container.querySelector('[data-drag-chip]')).toBeNull();
+            expect(useWorkspacePanelsStore.getState().dragging).toBeNull();
+            expect(useWorkspacePanelsStore.getState().sections).toBe(before);
+        }
+    );
+
+    it('replaces the destination marker with a no-target label outside the drop regions', () => {
+        const { container, getByRole } = render(<WorkspaceDock side="right" />);
+        layoutDock(container, 'right');
+        fireEvent.pointerDown(getByRole('tab', { name: 'Properties' }), { button: 0, clientX: 790, clientY: 80 });
+        fireEvent.pointerMove(window, { clientX: 790, clientY: 200 });
+        expect(container.querySelector('[data-dock-target]')).not.toBeNull();
+
+        fireEvent.pointerMove(window, { clientX: 790, clientY: 20 });
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('No drop target');
+        expect(container.querySelector('[data-dock-target]')).toBeNull();
+        fireEvent.pointerUp(window, { clientX: 790, clientY: 20 });
     });
 
     it('leaves the tab order alone and activates on a plain click', async () => {
@@ -297,39 +334,47 @@ describe('WorkspaceDock tab dragging', () => {
         expect(useWorkspacePanelsStore.getState().sections.right[0].tabs).toEqual(['elements', 'properties', 'macros']);
     });
 
-    it('docks to the top when a tab is dropped on the centre column top zone', async () => {
+    it.each([
+        { side: 'left', x: 235, y: 333, source: 'right', top: 48, width: 220, height: 570, label: 'Dock left' },
+        { side: 'right', x: 685, y: 333, source: 'left', top: 48, width: 320, height: 570, label: 'Dock right' },
+        { side: 'top', x: 460, y: 80, source: 'right', top: 48, width: 480, height: 200, label: 'Dock top' },
+        { side: 'bottom', x: 460, y: 595, source: 'right', top: 418, width: 480, height: 200, label: 'Dock bottom' },
+    ] as const)('outlines the new $side dock before it opens', ({ side, x, y, source, top, width, height, label }) => {
+        useWorkspacePanelsStore.setState({
+            sections: {
+                left: [],
+                right: [],
+                top: [],
+                bottom: [],
+                [source]: [{ tabs: ['properties'], active: 'properties' }],
+            },
+        });
         const { container, getByRole } = render(
             <>
                 <WorkspaceDock side="left" />
                 <div data-center-column="true" />
                 <WorkspaceDock side="right" />
+                <WorkspaceDock side="top" />
+                <WorkspaceDock side="bottom" />
             </>
         );
-        layoutDock(container, 'left');
-        layoutDock(container, 'right');
+        layoutDock(container, source);
         stub(container.querySelector('[data-center-column]'), rect(220, 48, 480, 570));
 
         const tab = getByRole('tab', { name: 'Properties' });
-        fireEvent.pointerDown(tab, { button: 0, clientX: 900, clientY: 80 });
-        fireEvent.pointerMove(window, { clientX: 460, clientY: 80 });
+        fireEvent.pointerDown(tab, { button: 0, clientX: DOCK[source].left + 32, clientY: 80 });
+        fireEvent.pointerMove(window, { clientX: x, clientY: y });
 
-        await waitFor(() => expect(container.querySelector('[data-dock-guide="true"]')).not.toBeNull());
-        expect(container.querySelector('[data-dock-guide-zone="top"]')).toHaveTextContent('Dock top');
-        const zone = container.querySelector('[data-dock-target="top"]') as HTMLElement;
-        expect(zone).not.toBeNull();
-        expect(zone.style.top).toBe('48px');
-        expect(zone.style.height).toBe('200px');
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent(label);
+        const target = container.querySelector(`[data-dock-target="${side}"]`);
+        expect(target).toHaveAttribute('data-drop-kind', 'dock');
+        expect(target).toHaveStyle({ top: `${top}px`, width: `${width}px`, height: `${height}px` });
 
-        fireEvent.pointerUp(window, { clientX: 460, clientY: 80 });
-
-        await waitFor(() =>
-            expect(useWorkspacePanelsStore.getState().sections.top).toEqual([
-                { tabs: ['properties'], active: 'properties' },
-            ])
-        );
-        expect(useWorkspacePanelsStore.getState().sections.right).toEqual([
-            { tabs: ['elements', 'macros'], active: 'elements' },
+        fireEvent.pointerUp(window, { clientX: x, clientY: y });
+        expect(useWorkspacePanelsStore.getState().sections[side]).toEqual([
+            { tabs: ['properties'], active: 'properties' },
         ]);
+        expect(useWorkspacePanelsStore.getState().sections[source]).toEqual([]);
     });
 
     it('merges a tab into the nearest dock when dropped in the middle of the centre column', async () => {
@@ -348,9 +393,8 @@ describe('WorkspaceDock tab dragging', () => {
         fireEvent.pointerDown(tab, { button: 0, clientX: 100, clientY: 80 });
         fireEvent.pointerMove(window, { clientX: 500, clientY: 330 });
 
-        await waitFor(() => expect(container.querySelector('[data-dock-guide="true"]')).not.toBeNull());
-        expect(container.querySelector('[data-dock-guide-zone="center"]')).toHaveTextContent('Merge as tab');
-        expect(container.querySelector('[data-dock-target="right"]')).not.toBeNull();
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('After Properties');
+        expect(container.querySelector('[data-dock-target="right"]')).toHaveAttribute('data-drop-kind', 'tabs');
 
         fireEvent.pointerUp(window, { clientX: 500, clientY: 330 });
 
@@ -380,10 +424,13 @@ describe('WorkspaceDock tab dragging', () => {
         stub(topDock, rect(220, 48, 480, 200));
         stub(topDock?.querySelector('[data-dock-section]'), rect(220, 48, 480, 200));
         stub(topDock?.querySelector('[data-dock-strip]'), rect(220, 48, 480, 26));
+        stub(topDock?.querySelector('[data-panel-id="macros"]'), rect(224, 51, 60, 20));
 
         const tab = getByRole('tab', { name: 'Properties' });
         fireEvent.pointerDown(tab, { button: 0, clientX: 900, clientY: 80 });
         fireEvent.pointerMove(window, { clientX: 460, clientY: 150 });
+        expect(container.querySelector('[data-dock-target="top"]')).toHaveAttribute('data-drop-kind', 'tabs');
+        expect(container.querySelector('[data-drop-description]')).toHaveTextContent('After Macros');
         fireEvent.pointerUp(window, { clientX: 460, clientY: 150 });
 
         await waitFor(() =>

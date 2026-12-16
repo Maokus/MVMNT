@@ -247,6 +247,46 @@ interface WorkspacePanelsState {
     setDragging: (id: WorkspacePanelId | null) => void;
 }
 
+export function projectTabDrop(
+    state: Pick<WorkspacePanelsState, 'sections' | 'hidden'>,
+    id: WorkspacePanelId,
+    { side, sectionIndex, tabIndex, split }: TabDrop
+): Pick<WorkspacePanelsState, 'sections' | 'hidden'> {
+    const from = panelSide(state.sections, id);
+    const fromSection = panelSectionIndex(state.sections, from, id);
+    const sourceIndex = fromSection >= 0 ? state.sections[from][fromSection].tabs.indexOf(id) : -1;
+    const sameSection = from === side && fromSection === sectionIndex;
+    if (!split && sameSection && state.sections[from][fromSection].tabs.length === 1) {
+        return { sections: state.sections, hidden: { ...state.hidden, [id]: false } };
+    }
+    const removedEarlierSection =
+        from === side &&
+        fromSection >= 0 &&
+        fromSection < sectionIndex &&
+        state.sections[from][fromSection].tabs.length === 1;
+    const destinationIndex = sectionIndex - (removedEarlierSection ? 1 : 0);
+    const sections = DOCK_SIDES.reduce((accumulator, dockSide) => {
+        accumulator[dockSide] = withoutTab(state.sections[dockSide], state.hidden, id);
+        return accumulator;
+    }, {} as DockSections);
+    const target = sections[side];
+    if (split) {
+        target.splice(clamp(destinationIndex, 0, target.length), 0, { tabs: [id], active: id });
+    } else {
+        const index = clamp(destinationIndex, 0, target.length);
+        if (index === target.length) {
+            target.push({ tabs: [id], active: id });
+        } else {
+            const section = target[index];
+            // Reordering rightward in the same strip: removing the tab shifted every later slot left.
+            const reorderShift = sameSection && sourceIndex < tabIndex ? 1 : 0;
+            section.tabs.splice(clamp(tabIndex - reorderShift, 0, section.tabs.length), 0, id);
+            section.active = sameSection ? state.sections[from][fromSection].active : id;
+        }
+    }
+    return { sections, hidden: { ...state.hidden, [id]: false } };
+}
+
 const createDefaultState = () => ({
     sections: cloneSections(DEFAULT_SECTIONS),
     hidden: { ...DEFAULT_HIDDEN },
@@ -305,42 +345,7 @@ export const useWorkspacePanelsStore = create<WorkspacePanelsState>((set, get) =
                 if (section.active === id || (origin && section.tabs.includes(origin))) return state;
                 return { sections: withActive(sections, side, index, id) };
             }),
-        moveTab: (id, { side, sectionIndex, tabIndex, split }) =>
-            set((state) => {
-                const from = panelSide(state.sections, id);
-                const fromSection = panelSectionIndex(state.sections, from, id);
-                const sourceIndex = fromSection >= 0 ? state.sections[from][fromSection].tabs.indexOf(id) : -1;
-                const sameSection = from === side && fromSection === sectionIndex;
-                if (!split && sameSection && state.sections[from][fromSection].tabs.length === 1) {
-                    return { hidden: { ...state.hidden, [id]: false } };
-                }
-                const removedEarlierSection =
-                    from === side &&
-                    fromSection >= 0 &&
-                    fromSection < sectionIndex &&
-                    state.sections[from][fromSection].tabs.length === 1;
-                const destinationIndex = sectionIndex - (removedEarlierSection ? 1 : 0);
-                const sections = DOCK_SIDES.reduce((accumulator, dockSide) => {
-                    accumulator[dockSide] = withoutTab(state.sections[dockSide], state.hidden, id);
-                    return accumulator;
-                }, {} as DockSections);
-                const target = sections[side];
-                if (split) {
-                    target.splice(clamp(destinationIndex, 0, target.length), 0, { tabs: [id], active: id });
-                } else {
-                    const index = clamp(destinationIndex, 0, target.length);
-                    if (index === target.length) {
-                        target.push({ tabs: [id], active: id });
-                    } else {
-                        const section = target[index];
-                        // Reordering rightward in the same strip: removing the tab shifted every later slot left.
-                        const reorderShift = sameSection && sourceIndex < tabIndex ? 1 : 0;
-                        section.tabs.splice(clamp(tabIndex - reorderShift, 0, section.tabs.length), 0, id);
-                        section.active = sameSection ? state.sections[from][fromSection].active : id;
-                    }
-                }
-                return { sections, hidden: { ...state.hidden, [id]: false } };
-            }),
+        moveTab: (id, drop) => set((state) => projectTabDrop(state, id, drop)),
         setWidth: (side, width) => set((state) => ({ widths: { ...state.widths, [side]: width } })),
         setHeight: (side, height) => set((state) => ({ heights: { ...state.heights, [side]: height } })),
         setSectionWeights: (side, weights) =>

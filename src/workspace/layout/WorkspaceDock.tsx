@@ -3,18 +3,17 @@ import { clamp } from '@math/transforms/numeric';
 import {
     DOCK_SIDES,
     useWorkspacePanelsStore,
-    panelSide,
-    panelSectionIndex,
     normalizeSectionWeights,
     dragSectionWeight,
     WORKSPACE_PANEL_LABELS,
     type DockSide,
+    type TabDrop,
     type VerticalDockSide,
     type WorkspacePanelId,
 } from '@state/workspacePanelsStore';
-import { DockGuide } from './DockGuide';
+import { describeTabDrop, DockGuide } from './DockGuide';
 import { WorkspacePanelBody } from './WorkspacePanelBody';
-import { resolveDockZone, type DockZone } from './dockZone';
+import { resolveDockZone } from './dockZone';
 
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 640;
@@ -23,7 +22,6 @@ const MAX_HEIGHT = 480;
 const MIN_SECTION_HEIGHT = 96;
 const RESIZER_THICKNESS = 6;
 const MENUBAR_HEIGHT = 48;
-const DOCK_ACCENT = '#3794ff';
 
 interface DockRect {
     left: number;
@@ -45,17 +43,6 @@ const centerColumnRect = (): DockRect | null => {
     if (r.width <= 0 || r.height <= 0) return null;
     return { left: r.left, top: r.top, width: r.width, height: r.height };
 };
-
-interface DropTarget {
-    side: DockSide;
-    sectionIndex: number;
-    tabIndex: number;
-    split: boolean;
-    rect: DockRect;
-    line: number | null;
-    zone?: DockZone;
-    zoneRect?: DockRect;
-}
 
 interface WorkspaceDockProps {
     side: DockSide;
@@ -90,12 +77,14 @@ const WorkspaceDock: React.FC<WorkspaceDockProps> = ({ side }) => {
         id: WorkspacePanelId;
         startX: number;
         startY: number;
-        lastX: number;
-        lastY: number;
+        pointerId: number;
         moved: boolean;
     }>(null);
-    const [dragPoint, setDragPoint] = useState<null | { x: number; y: number }>(null);
-    const [dropTarget, setDropTarget] = useState<null | DropTarget>(null);
+    const [dragPreview, setDragPreview] = useState<{
+        id: WorkspacePanelId;
+        point: { x: number; y: number };
+        preview: ReturnType<typeof describeTabDrop> | null;
+    } | null>(null);
     const resizeRef = useRef<null | { startX: number; startY: number; startSize: number }>(null);
 
     const dockSections = useMemo(
@@ -224,116 +213,81 @@ const WorkspaceDock: React.FC<WorkspaceDockProps> = ({ side }) => {
         [dockRegionRect]
     );
 
-    const appendTarget = useCallback(
-        (target: DockSide, rect: DockRect, zone?: DockZone, zoneRect?: DockRect): DropTarget => {
-            const sections = useWorkspacePanelsStore.getState().sections[target];
-            const sectionIndex = Math.max(0, sections.length - 1);
-            const tabIndex = sections[sectionIndex]?.tabs.length ?? 0;
-            return { side: target, sectionIndex, tabIndex, split: false, rect, line: null, zone, zoneRect };
-        },
-        []
-    );
-
     const dropTargetFor = useCallback(
-        (id: WorkspacePanelId, x: number, y: number): DropTarget | null => {
+        (x: number, y: number): TabDrop | null => {
             const state = useWorkspacePanelsStore.getState();
-            const from = panelSide(state.sections, id);
-            const fromSection = panelSectionIndex(state.sections, from, id);
+            const appendTarget = (target: DockSide): TabDrop => {
+                const sections = state.sections[target];
+                const sectionIndex = Math.max(0, sections.length - 1);
+                return { side: target, sectionIndex, tabIndex: sections[sectionIndex]?.tabs.length ?? 0, split: false };
+            };
             const overDock = DOCK_SIDES.find((which) => {
                 const el = dockElement(which);
-                return el ? isInsideRect(x, y, el.getBoundingClientRect()) : false;
+                if (!el) return false;
+                const rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 && isInsideRect(x, y, rect);
             });
             if (!overDock) {
                 const center = centerColumnRect();
                 if (center && isInsideRect(x, y, center)) {
                     const zone = resolveDockZone(center, x, y);
-                    const target = zone === 'center' ? nearestDockSide(x, y) : zone;
-                    return appendTarget(target, dockRegionRect(target), zone, center);
+                    return appendTarget(zone === 'center' ? nearestDockSide(x, y) : zone);
                 }
                 const empty = DOCK_SIDES.find(
                     (which) => !dockElement(which) && isInsideRect(x, y, dockRegionRect(which))
                 );
-                return empty ? appendTarget(empty, dockRegionRect(empty)) : null;
+                return empty ? appendTarget(empty) : null;
             }
-            const root = dockElement(overDock)!;
-            const dockRect = root.getBoundingClientRect();
-            const sectionEls = Array.from(root.querySelectorAll<HTMLElement>('[data-dock-section]'));
-            const canSplit = overDock === 'left' || overDock === 'right';
 
+            const root = dockElement(overDock)!;
+            const sectionEls = Array.from(root.querySelectorAll<HTMLElement>('[data-dock-section]'));
             for (const sectionEl of sectionEls) {
                 const strip = sectionEl.querySelector<HTMLElement>('[data-dock-strip]');
                 if (!strip) continue;
                 const stripRect = strip.getBoundingClientRect();
                 if (y < stripRect.top || y > stripRect.bottom) continue;
-                const index = Number(sectionEl.dataset.dockSection);
-                const sectionTabs = state.sections[overDock][index]?.tabs ?? [];
-                const localReorder = overDock === from && index === fromSection;
+                const sectionIndex = Number(sectionEl.dataset.dockSection);
+                const sectionTabs = state.sections[overDock][sectionIndex]?.tabs ?? [];
                 const tabEls = Array.from(strip.querySelectorAll<HTMLElement>('[data-panel-id]'));
-                for (const el of tabEls) {
-                    const r = el.getBoundingClientRect();
-                    if (x < r.left + r.width / 2) {
-                        return {
-                            side: overDock,
-                            sectionIndex: index,
-                            tabIndex: sectionTabs.indexOf(el.dataset.panelId as WorkspacePanelId),
-                            split: false,
-                            rect: dockRect,
-                            line: localReorder ? null : r.left - dockRect.left,
-                        };
-                    }
-                }
-                const tail = tabEls[tabEls.length - 1];
+                const next = tabEls.find((el) => {
+                    const rect = el.getBoundingClientRect();
+                    return x < rect.left + rect.width / 2;
+                });
                 return {
                     side: overDock,
-                    sectionIndex: index,
-                    tabIndex: sectionTabs.length,
+                    sectionIndex,
+                    tabIndex: next ? sectionTabs.indexOf(next.dataset.panelId as WorkspacePanelId) : sectionTabs.length,
                     split: false,
-                    rect: dockRect,
-                    line: localReorder ? null : tail ? tail.getBoundingClientRect().right - dockRect.left : null,
                 };
             }
 
             for (const sectionEl of sectionEls) {
-                const r = sectionEl.getBoundingClientRect();
-                if (y < r.top || y > r.bottom) continue;
-                const index = Number(sectionEl.dataset.dockSection);
-                if (!canSplit) {
-                    return appendTarget(overDock, {
-                        left: dockRect.left,
-                        top: dockRect.top,
-                        width: dockRect.width,
-                        height: dockRect.height,
-                    });
-                }
-                const above = y < r.top + r.height / 2;
+                const rect = sectionEl.getBoundingClientRect();
+                if (y < rect.top || y > rect.bottom) continue;
+                if (overDock === 'top' || overDock === 'bottom') return appendTarget(overDock);
+                const above = y < rect.top + rect.height / 2;
                 return {
                     side: overDock,
-                    sectionIndex: above ? index : index + 1,
+                    sectionIndex: Number(sectionEl.dataset.dockSection) + (above ? 0 : 1),
                     tabIndex: 0,
                     split: true,
-                    rect: {
-                        left: r.left,
-                        top: above ? r.top : r.top + r.height / 2,
-                        width: r.width,
-                        height: r.height / 2,
-                    },
-                    line: null,
                 };
             }
             return null;
         },
-        [appendTarget, dockRegionRect, nearestDockSide]
+        [dockRegionRect, nearestDockSide]
     );
 
     const handleTabPointerDown = (id: WorkspacePanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || e.isPrimary === false || dragRef.current || useWorkspacePanelsStore.getState().dragging) {
+            return;
+        }
         suppressTabClickRef.current = false;
         dragRef.current = {
             id,
             startX: e.clientX,
             startY: e.clientY,
-            lastX: e.clientX,
-            lastY: e.clientY,
+            pointerId: e.pointerId,
             moved: false,
         };
     };
@@ -341,47 +295,51 @@ const WorkspaceDock: React.FC<WorkspaceDockProps> = ({ side }) => {
     useEffect(() => {
         const onMove = (e: PointerEvent) => {
             const session = dragRef.current;
-            if (!session) return;
-            session.lastX = e.clientX;
-            session.lastY = e.clientY;
+            if (!session || e.pointerId !== session.pointerId) return;
             if (!session.moved) {
                 if (Math.hypot(e.clientX - session.startX, e.clientY - session.startY) < 4) return;
                 session.moved = true;
                 suppressTabClickRef.current = true;
                 setDragging(session.id);
             }
-            setDropTarget(dropTargetFor(session.id, e.clientX, e.clientY));
-            setDragPoint({ x: e.clientX, y: e.clientY });
+            const target = dropTargetFor(e.clientX, e.clientY);
+            const preview = target
+                ? describeTabDrop(
+                      useWorkspacePanelsStore.getState(),
+                      session.id,
+                      target,
+                      dockElement(target.side),
+                      dockRegionRect(target.side)
+                  )
+                : null;
+            setDragPreview({ id: session.id, point: { x: e.clientX, y: e.clientY }, preview });
         };
 
-        const finish = () => {
+        const finish = (e: PointerEvent) => {
             const session = dragRef.current;
-            if (!session) return;
+            if (!session || e.pointerId !== session.pointerId) return;
             dragRef.current = null;
-            setDragging(null);
-            setDragPoint(null);
-            setDropTarget(null);
             if (!session.moved) return;
-            const target = dropTargetFor(session.id, session.lastX, session.lastY);
-            if (!target) return;
-            moveTab(session.id, {
-                side: target.side,
-                sectionIndex: target.sectionIndex,
-                tabIndex: target.tabIndex,
-                split: target.split,
-            });
+
+            if (e.type === 'pointerup') {
+                const target = dropTargetFor(e.clientX, e.clientY);
+                if (target) moveTab(session.id, target);
+            }
+            setDragging(null);
+            setDragPreview(null);
         };
 
-        const listeners: Array<[string, EventListener]> = [
-            ['pointermove', onMove as EventListener],
-            ['pointerup', finish],
-            ['pointercancel', finish],
-        ];
-        for (const [type, handler] of listeners) window.addEventListener(type, handler, true);
+        window.addEventListener('pointermove', onMove, true);
+        window.addEventListener('pointerup', finish, true);
+        window.addEventListener('pointercancel', finish, true);
         return () => {
-            for (const [type, handler] of listeners) window.removeEventListener(type, handler, true);
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', finish, true);
+            window.removeEventListener('pointercancel', finish, true);
+            if (dragRef.current?.moved) setDragging(null);
+            dragRef.current = null;
         };
-    }, [moveTab, setDragging, dropTargetFor]);
+    }, [moveTab, setDragging, dropTargetFor, dockRegionRect]);
 
     const resizer = (
         <div
@@ -478,52 +436,6 @@ const WorkspaceDock: React.FC<WorkspaceDockProps> = ({ side }) => {
         </div>
     );
 
-    const showDropZone = dragging != null && panelSide(sections, dragging) === side && dropTarget != null;
-    const dropZone = dropTarget ? (
-        <div
-            data-dock-target={dropTarget.side}
-            className="pointer-events-none fixed z-[1090] overflow-hidden"
-            style={{
-                left: dropTarget.rect.left,
-                top: dropTarget.rect.top,
-                width: dropTarget.rect.width,
-                height: dropTarget.rect.height,
-            }}
-            aria-hidden
-        >
-            <div className="absolute inset-0" style={{ backgroundColor: 'rgba(55,148,255,0.20)' }} />
-            {dropTarget.line != null ? (
-                <div
-                    data-drop-line="true"
-                    className="absolute top-0 bottom-0"
-                    style={{ left: dropTarget.line, width: 3, marginLeft: -1, backgroundColor: DOCK_ACCENT }}
-                />
-            ) : null}
-        </div>
-    ) : null;
-
-    const dockGuide =
-        dropTarget?.zone && dropTarget.zoneRect ? (
-            <DockGuide centerRect={dropTarget.zoneRect} zone={dropTarget.zone} />
-        ) : null;
-
-    const dragChip =
-        dragging && dragPoint ? (
-            <div
-                data-drag-chip="true"
-                className="pointer-events-none fixed z-[1200] -translate-y-1/2"
-                style={{ left: dragPoint.x + 14, top: dragPoint.y }}
-                aria-hidden
-            >
-                <span
-                    className="rounded px-2 py-1 text-[11px] font-semibold"
-                    style={{ backgroundColor: '#0e639c', color: '#ffffff' }}
-                >
-                    {WORKSPACE_PANEL_LABELS[dragging]}
-                </span>
-            </div>
-        ) : null;
-
     return (
         <>
             {hasVisiblePanel ? (
@@ -532,9 +444,7 @@ const WorkspaceDock: React.FC<WorkspaceDockProps> = ({ side }) => {
                     {side === 'left' || side === 'top' ? resizer : panel}
                 </>
             ) : null}
-            {showDropZone ? dropZone : null}
-            {showDropZone ? dockGuide : null}
-            {dragChip}
+            {dragPreview && <DockGuide {...dragPreview} />}
         </>
     );
 };
