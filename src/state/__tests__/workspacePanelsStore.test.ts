@@ -11,6 +11,8 @@ import {
     type DockSections,
 } from '../workspacePanelsStore';
 
+const initialSections = useWorkspacePanelsStore.getState().sections;
+
 const baseSections = (): DockSections => ({
     left: [{ tabs: ['assets'], active: 'assets' }],
     right: [{ tabs: ['elements', 'properties', 'macros'], active: 'elements' }],
@@ -18,10 +20,18 @@ const baseSections = (): DockSections => ({
     bottom: [],
 });
 
+const defaultSections: DockSections = {
+    ...baseSections(),
+    right: [
+        { tabs: ['elements'], active: 'elements' },
+        { tabs: ['properties', 'macros'], active: 'properties' },
+    ],
+};
+
 describe('conditional panel activation', () => {
     beforeEach(reset);
 
-    it('leaves the default tab group in place when the selection came from Elements', () => {
+    it('leaves a shared tab group in place when the selection came from Elements', () => {
         const before = useWorkspacePanelsStore.getState();
         before.activateIfAvailable('properties', 'elements');
         expect(useWorkspacePanelsStore.getState()).toBe(before);
@@ -102,12 +112,8 @@ const reset = () =>
 describe('workspace panels store', () => {
     beforeEach(reset);
 
-    it('includes Macros alongside Properties in the default layout', () => {
-        useWorkspacePanelsStore.getState().reset();
-        const { sections, hidden } = useWorkspacePanelsStore.getState();
-        const propertiesSection = sections.right.find((section) => section.tabs.includes('properties'));
-        expect(propertiesSection?.tabs).toContain('macros');
-        expect(isPanelVisible(sections, hidden, 'macros')).toBe(true);
+    it('starts with Elements above the Properties and Macros group', () => {
+        expect(initialSections).toEqual(defaultSections);
     });
 
     it('shows a hidden panel and activates it in its section', () => {
@@ -355,7 +361,7 @@ describe('workspace panels store', () => {
         useWorkspacePanelsStore.getState().reset();
 
         const state = useWorkspacePanelsStore.getState();
-        expect(state.sections).toEqual(baseSections());
+        expect(state.sections).toEqual(defaultSections);
         expect(state.hidden).toEqual({ assets: false, elements: false, properties: false, macros: false });
         expect(state.widths).toEqual({ left: 220, right: 320 });
         expect(state.heights).toEqual({ top: 200, bottom: 200 });
@@ -442,13 +448,17 @@ describe('stacked section weights', () => {
         expect(useWorkspacePanelsStore.getState().sectionWeights).toEqual({ left: [1], right: [2, 1] });
 
         useWorkspacePanelsStore.getState().reset();
-        expect(useWorkspacePanelsStore.getState().sectionWeights).toEqual({ left: [1], right: [1] });
+        expect(useWorkspacePanelsStore.getState().sectionWeights).toEqual({ left: [1], right: [1, 1] });
     });
 });
 
 describe('sectionsFromStored', () => {
     it('falls back to the factory docks for an unreadable layout', () => {
-        expect(sectionsFromStored(null)).toEqual(baseSections());
+        expect(sectionsFromStored(null)).toEqual(defaultSections);
+    });
+
+    it('preserves an existing saved tab group that differs from the default', () => {
+        expect(sectionsFromStored(baseSections())).toEqual(baseSections());
     });
 
     it('re-docks a panel that the stored layout never mentions', () => {

@@ -77,6 +77,7 @@ describe('PreviewPanel element creation shortcut', () => {
 
     it('opens Shift+A only while the preview is the active editor and creates the chosen element', () => {
         mocks.addElement.mockReturnValue(true);
+        useWorkspacePanelsStore.getState().activate('macros');
         const { container } = render(<PreviewPanel />);
         const preview = container.querySelector('.preview-panel')!;
 
@@ -102,7 +103,7 @@ describe('PreviewPanel element creation shortcut', () => {
         fireEvent.click(screen.getByText('Basic Shapes').closest('button')!);
         expect(mocks.addElement).toHaveBeenCalledOnce();
         expect(mocks.addElement).toHaveBeenCalledWith('basicShapes');
-        expect(useWorkspacePanelsStore.getState().sections.right[0].active).toBe('properties');
+        expect(useWorkspacePanelsStore.getState().sections.right[1].active).toBe('properties');
         expect(screen.queryByRole('dialog', { name: 'Add Element' })).not.toBeInTheDocument();
     });
 
@@ -482,15 +483,16 @@ describe('PreviewPanel element creation shortcut', () => {
 
     it.each([false, true])('adds a dropped asset once when another panel has focus set to %s', (panelFocused) => {
         mocks.addElement.mockReturnValue(true);
+        useWorkspacePanelsStore.getState().activate('macros');
         const { container } = render(
             <>
                 <PreviewPanel />
-                <div data-panel-body="elements">
-                    <input aria-label="Element name" />
+                <div data-panel-body="macros">
+                    <input aria-label="Macro name" />
                 </div>
             </>
         );
-        const input = screen.getByRole('textbox', { name: 'Element name' });
+        const input = screen.getByRole('textbox', { name: 'Macro name' });
         if (panelFocused) input.focus();
         const canvas = container.querySelector<HTMLCanvasElement>('#canvas')!;
         vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
@@ -521,8 +523,8 @@ describe('PreviewPanel element creation shortcut', () => {
             offsetX: 100,
             offsetY: 200,
         });
-        expect(useWorkspacePanelsStore.getState().sections.right[0].active).toBe(
-            panelFocused ? 'elements' : 'properties'
+        expect(useWorkspacePanelsStore.getState().sections.right[1].active).toBe(
+            panelFocused ? 'macros' : 'properties'
         );
         if (panelFocused) expect(input).toHaveFocus();
     });

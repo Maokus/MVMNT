@@ -33,14 +33,14 @@ describe('workspace native menu bridge', () => {
 
         act(() => dispatch('toggle-panel:macros'));
         expect(setWorkspaceState).toHaveBeenLastCalledWith(['assets', 'elements', 'properties', 'macros']);
-        expect(layout().sections.right[0].active).toBe('macros');
+        expect(layout().sections.right[1].active).toBe('macros');
 
         act(() => layout().toggle('properties'));
         expect(setWorkspaceState).toHaveBeenLastCalledWith(['assets', 'elements', 'macros']);
 
         act(() => dispatch('reset-layout'));
         expect(setWorkspaceState).toHaveBeenLastCalledWith(['assets', 'elements', 'properties', 'macros']);
-        expect(layout().sections.right[0].active).toBe('elements');
+        expect(layout().sections.right.map(({ active }) => active)).toEqual(['elements', 'properties']);
 
         unmount();
         act(() => layout().toggle('assets'));

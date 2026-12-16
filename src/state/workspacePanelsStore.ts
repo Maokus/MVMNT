@@ -31,14 +31,17 @@ const MAX_STORED_SIZE = 640;
 
 const DEFAULT_SECTIONS: DockSections = {
     left: [{ tabs: ['assets'], active: 'assets' }],
-    right: [{ tabs: ['elements', 'properties', 'macros'], active: 'elements' }],
+    right: [
+        { tabs: ['elements'], active: 'elements' },
+        { tabs: ['properties', 'macros'], active: 'properties' },
+    ],
     top: [],
     bottom: [],
 };
 
 const DEFAULT_WIDTHS: Record<VerticalDockSide, number> = { left: 220, right: 320 };
 const DEFAULT_HEIGHTS: Record<HorizontalDockSide, number> = { top: 200, bottom: 200 };
-const DEFAULT_SECTION_WEIGHTS: DockSectionWeights = { left: [1], right: [1] };
+const DEFAULT_SECTION_WEIGHTS: DockSectionWeights = { left: [1], right: [1, 1] };
 const MIN_SECTION_WEIGHT = 0.02;
 const MAX_SECTION_WEIGHT = 40;
 
@@ -173,7 +176,12 @@ const withMissingPanels = (sections: DockSections): DockSections => {
     return result;
 };
 
-export const sectionsFromStored = (input: unknown): DockSections => withMissingPanels(sanitizeSections(input));
+export const sectionsFromStored = (input: unknown): DockSections => {
+    const sections = sanitizeSections(input);
+    return DOCK_SIDES.every((side) => sections[side].length === 0)
+        ? cloneSections(DEFAULT_SECTIONS)
+        : withMissingPanels(sections);
+};
 
 const sanitizeHidden = (input: unknown): Record<WorkspacePanelId, boolean> => {
     const result = { ...DEFAULT_HIDDEN };

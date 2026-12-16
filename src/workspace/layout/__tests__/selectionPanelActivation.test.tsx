@@ -48,11 +48,10 @@ vi.mock('@workspace/panels/properties', () => ({
 }));
 vi.mock('@workspace/panels/properties/MacroConfig', () => ({ default: () => null }));
 
-function splitProperties() {
+function groupPropertiesWithElements() {
     const { moveTab, activate } = useWorkspacePanelsStore.getState();
-    moveTab('properties', { side: 'right', sectionIndex: 1, tabIndex: 0, split: true });
-    moveTab('macros', { side: 'right', sectionIndex: 1, tabIndex: 1, split: false });
-    activate('macros');
+    moveTab('properties', { side: 'right', sectionIndex: 0, tabIndex: 1, split: false });
+    activate('elements');
 }
 
 const propertiesTab = () => screen.getByRole('tab', { name: 'Properties' });
@@ -86,7 +85,7 @@ describe('Properties activation from scene interactions', () => {
     });
 
     it('reveals a separate Properties section from a tree selection and preserves multi-selection and focus', () => {
-        splitProperties();
+        useWorkspacePanelsStore.getState().activate('macros');
         render(<WorkspaceDock side="right" />, { wrapper: SceneSelectionProvider });
         act(() => screen.getByRole('tree').focus());
         fireEvent.click(row('first'));
@@ -106,12 +105,17 @@ describe('Properties activation from scene interactions', () => {
     });
 
     it('leaves Elements active in a shared section and keeps Properties inactive for programmatic selections', () => {
+        groupPropertiesWithElements();
         render(<WorkspaceDock side="right" />, { wrapper: SceneSelectionProvider });
         fireEvent.click(row('first'));
         expect(propertiesTab()).toHaveAttribute('aria-selected', 'false');
 
-        act(splitProperties);
+        act(() => {
+            useWorkspacePanelsStore.getState().reset();
+            useWorkspacePanelsStore.getState().activate('macros');
+        });
         act(() => useSelectionStore.getState().selectSceneNodes([nodeId('second')]));
+        expect(propertiesTab()).toHaveAttribute('aria-selected', 'false');
         fireEvent.click(row('second'), { metaKey: true });
         expect(useSelectionStore.getState().selectedNodeIds).toEqual([]);
         expect(propertiesTab()).toHaveAttribute('aria-selected', 'false');
@@ -122,7 +126,8 @@ describe('Properties activation from scene interactions', () => {
     });
 
     it.each([false, true])('selects the newly created element with a split layout set to %s', (split) => {
-        if (split) splitProperties();
+        if (split) useWorkspacePanelsStore.getState().activate('macros');
+        else groupPropertiesWithElements();
         render(<WorkspaceDock side="right" />, { wrapper: SceneSelectionProvider });
         fireEvent.click(screen.getByRole('button', { name: '+ Add' }));
         fireEvent.mouseEnter(screen.getByRole('button', { name: 'Misc' }));
@@ -136,6 +141,7 @@ describe('Properties activation from scene interactions', () => {
     });
 
     it('activates from the preview after pointer release and keeps the preview focused', () => {
+        useWorkspacePanelsStore.getState().activate('macros');
         render(
             <>
                 <PreviewPanel />
@@ -166,6 +172,7 @@ describe('Properties activation from scene interactions', () => {
     });
 
     it('reveals Properties after a marquee completes its multi-selection', () => {
+        useWorkspacePanelsStore.getState().activate('macros');
         render(<PreviewPanel />, { wrapper: SceneSelectionProvider });
         const canvas = preview.canvasRef.current!;
         vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
@@ -174,11 +181,11 @@ describe('Properties activation from scene interactions', () => {
             width: 200,
             height: 100,
         } as DOMRect);
-        const activeTab = () => useWorkspacePanelsStore.getState().sections.right[0].active;
+        const activeTab = () => useWorkspacePanelsStore.getState().sections.right[1].active;
         fireEvent.mouseDown(canvas, { button: 0, clientX: 2, clientY: 2 });
         fireEvent.mouseMove(window, { clientX: 90, clientY: 45 });
         expect(useSelectionStore.getState().selectedNodeIds).toEqual([nodeId('first'), nodeId('second')]);
-        expect(activeTab()).toBe('elements');
+        expect(activeTab()).toBe('macros');
 
         fireEvent.mouseUp(window, { button: 0, clientX: 90, clientY: 45 });
         expect(activeTab()).toBe('properties');
