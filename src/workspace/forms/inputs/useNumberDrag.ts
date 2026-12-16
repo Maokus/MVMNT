@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createDragSessionId } from '@workspace/components/dragSession';
 
@@ -16,6 +16,8 @@ export interface UseNumberDragOptions {
     step?: number;
     min?: number;
     max?: number;
+    /** Units per pixel for controls that need a continuous fine adjustment. */
+    sensitivity?: { normal: number; shift: number };
     getCurrentValue: GetCurrentValue;
     onChange: OnNumberChange;
     onPreview?: OnNumberChange;
@@ -30,6 +32,8 @@ interface NumberDragState {
     min?: number;
     max?: number;
     lastValue: number;
+    lastY: number;
+    rawValue: number;
     prevCursor: string;
     prevUserSelect: string;
     active: boolean;
@@ -74,6 +78,14 @@ export function useNumberDrag(options: UseNumberDragOptions) {
         }
     }, []);
 
+    useEffect(
+        () => () => {
+            const drag = dragStateRef.current;
+            if (drag) finishPointerDrag(null, drag.pointerId);
+        },
+        [finishPointerDrag]
+    );
+
     const handlePointerDown = useCallback((e: ReactPointerEvent<HTMLInputElement>) => {
         const { disabled, step, min, max, getCurrentValue } = optionsRef.current;
         if (disabled || e.button !== 0) return;
@@ -94,6 +106,8 @@ export function useNumberDrag(options: UseNumberDragOptions) {
             min,
             max,
             lastValue: startValue,
+            lastY: e.clientY,
+            rawValue: startValue,
             prevCursor: document.body.style.cursor,
             prevUserSelect: document.body.style.userSelect,
             active: false,
@@ -130,9 +144,17 @@ export function useNumberDrag(options: UseNumberDragOptions) {
                 } catch {}
             }
 
-            const modifier = e.shiftKey ? 5 : e.ctrlKey || e.metaKey ? 0.1 : 1;
-            const baseStep = drag.step || 1;
-            let next = drag.startValue + deltaY * baseStep * modifier;
+            const { sensitivity } = optionsRef.current;
+            let next: number;
+            if (sensitivity) {
+                const rate = e.shiftKey ? sensitivity.shift : sensitivity.normal;
+                next = drag.rawValue + (drag.lastY - e.clientY) * rate;
+                drag.rawValue = Math.max(drag.min ?? -Infinity, Math.min(drag.max ?? Infinity, next));
+                drag.lastY = e.clientY;
+            } else {
+                const modifier = e.shiftKey ? 5 : e.ctrlKey || e.metaKey ? 0.1 : 1;
+                next = drag.startValue + deltaY * drag.step * modifier;
+            }
 
             if (drag.step > 0) {
                 const stepped = Math.round(next / drag.step) * drag.step;

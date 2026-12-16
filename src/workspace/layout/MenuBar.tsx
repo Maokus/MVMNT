@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useScene } from '@context/SceneContext';
 import logo from '@assets/Logo_Transparent.png';
-import { FaCog, FaEllipsisV, FaFileExport, FaSave } from 'react-icons/fa';
+import { FaCog, FaEllipsisV, FaFileExport, FaPen, FaSave } from 'react-icons/fa';
 import SceneSettingsModal from '@workspace/modals/SceneSettingsModal';
 import { BrowseTemplatesButton } from '@workspace/templates/BrowseTemplatesButton';
 import { easyModeTemplates } from '@workspace/templates/easyModeTemplates';
@@ -102,6 +102,7 @@ const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
     const { sceneName, renameScene, saveToLocal, saveAs, isDirty, leaveWorkspace } = useScene();
     const navigate = useNavigate();
     const [isEditingName, setIsEditingName] = useState(false);
+    const sceneNameInputRef = useRef<HTMLInputElement>(null);
     // temporary local state while editing so user can clear the input fully
     const [tempSceneName, setTempSceneName] = useState<string>(sceneName || '');
     const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -136,17 +137,25 @@ const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
         },
     });
 
-    const handleSceneNameSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        // commit temporary name to store when form submitted (Enter)
-        void renameScene(tempSceneName);
+    const startRename = () => {
+        setTempSceneName(sceneName);
+        setIsEditingName(true);
+    };
+
+    // The overflow menu restores focus on close. Focus the editor after that cleanup.
+    useEffect(() => {
+        if (isEditingName) sceneNameInputRef.current?.focus();
+    }, [isEditingName]);
+
+    const commitRename = () => {
         setIsEditingName(false);
+        void renameScene(tempSceneName);
     };
 
     const handleSceneNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            void renameScene(tempSceneName);
-            setIsEditingName(false);
+            e.preventDefault();
+            commitRename();
         } else if (e.key === 'Escape') {
             setTempSceneName(sceneName);
             setIsEditingName(false);
@@ -166,6 +175,7 @@ const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
             icon: <FaFileExport size={14} />,
             onSelect: () => void saveAs(),
         },
+        { label: 'Rename', icon: <FaPen size={14} />, onSelect: startRename },
     ];
 
     return (
@@ -178,29 +188,28 @@ const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
                 <div className="menu-section scene-name-section">
                     <div className="scene-name-container">
                         {isEditingName ? (
-                            <form onSubmit={handleSceneNameSubmit}>
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    commitRename();
+                                }}
+                            >
                                 <input
+                                    ref={sceneNameInputRef}
                                     type="text"
                                     className="scene-name-input"
                                     value={tempSceneName}
                                     onChange={(e) => setTempSceneName(e.target.value)}
-                                    onBlur={() => {
-                                        void renameScene(tempSceneName);
-                                        setIsEditingName(false);
-                                    }}
+                                    onBlur={commitRename}
                                     onKeyDown={handleSceneNameKeyDown}
                                     aria-label="Project name"
-                                    autoFocus
                                 />
                             </form>
                         ) : (
                             <span
                                 className="scene-name-display"
                                 title="Double-click to rename the project"
-                                onDoubleClick={() => {
-                                    setTempSceneName(sceneName);
-                                    setIsEditingName(true);
-                                }}
+                                onDoubleClick={startRename}
                             >
                                 {sceneName}
                                 {isDirty ? (

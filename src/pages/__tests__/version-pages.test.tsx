@@ -3,6 +3,9 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AboutPage from '../AboutPage';
 import HomePage from '../HomePage';
+import ChangelogPage from '../ChangelogPage';
+import ContributePage from '../ContributePage';
+import { PrivacyPage } from '../PrivacyPage';
 
 vi.mock('@app/build-info', () => {
     const BUILD_INFO = {
@@ -32,6 +35,20 @@ afterEach(() => {
 });
 
 describe('version pages', () => {
+    it.each([AboutPage, ChangelogPage, ContributePage, PrivacyPage])(
+        'gives %s one header link back to Home',
+        (Page) => {
+            render(
+                <MemoryRouter initialEntries={['/secondary']}>
+                    <Page />
+                </MemoryRouter>
+            );
+            const link = screen.getByRole('link', { name: 'Back to Home' });
+            expect(link).toHaveAttribute('href', '/');
+            expect(link.parentElement?.querySelector('h1')).toBeInTheDocument();
+        }
+    );
+
     it('keeps new documents separate from the explicit autosave recovery action', async () => {
         const LocationState = () => {
             const location = useLocation();

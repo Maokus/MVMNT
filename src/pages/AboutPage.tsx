@@ -1,3 +1,4 @@
+import { BackToHomeLink } from '../components/BackToHomeLink';
 import React from 'react';
 // Using Tailwind component classes defined in tailwind.css
 import { Link } from 'react-router-dom';
@@ -95,7 +96,7 @@ const AboutPage: React.FC = () => {
     return (
         <div className="min-h-screen bg-neutral-800 text-neutral-200 px-6 py-10">
             <main className="max-w-5xl mx-auto">
-                <div className="flex justify-between items-start mb-10">
+                <div className="mb-10 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 className="text-4xl font-extrabold tracking-tight text-white">
                             MVMNT <span className="text-indigo-400">v{buildInfo.displayVersion}</span>
@@ -115,9 +116,7 @@ const AboutPage: React.FC = () => {
                             .{' '}
                         </p>
                     </div>
-                    <Link to="/" className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">
-                        Back to Home
-                    </Link>
+                    <BackToHomeLink />
                 </div>
 
                 <div className="about-body">
@@ -185,12 +184,6 @@ const AboutPage: React.FC = () => {
                     </p>
                     <br />
                     <div className="flex flex-wrap gap-3 mt-5">
-                        <Link
-                            to="/"
-                            className="px-4 py-2 rounded bg-neutral-800 hover:bg-neutral-700 text-xs font-medium"
-                        >
-                            Back to Home
-                        </Link>
                         <Link
                             to="/contribute"
                             className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-medium"

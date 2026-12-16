@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { TransportCoordinator } from '@audio/transport-coordinator';
 import { useTimelineStore } from '@state/timelineStore';
 import { AudioEngine } from '@audio/audio-engine';
@@ -59,6 +59,27 @@ afterEach(() => {
 });
 
 describe('AudioEngine + TransportCoordinator integration (mocked)', () => {
+    it('routes live gain changes without making a muted track audible', async () => {
+        const api = useTimelineStore.getState();
+        const trackId = await api.addAudioTrack({ name: 'Volume', buffer: makeDecodedBuffer() });
+        const engine = new AudioEngine();
+        const gain = vi.spyOn(engine, 'applyGain');
+        const mute = vi.spyOn(engine, 'applyMuteState');
+        try {
+            await api.setTrackMute(trackId, true);
+            await api.setTrackGain(trackId, 0.5);
+            expect(gain).not.toHaveBeenCalled();
+            expect(mute).toHaveBeenLastCalledWith(trackId, true);
+
+            await api.setTrackMute(trackId, false);
+            expect(mute).toHaveBeenLastCalledWith(trackId, false);
+            await api.setTrackGain(trackId, 0.75);
+            expect(gain).toHaveBeenCalledExactlyOnceWith(trackId, 0.75);
+        } finally {
+            engine.dispose();
+        }
+    });
+
     it('falls back gracefully if audio engine not ready', () => {
         const api = useTimelineStore.getState();
         api.setCurrentTick(0, 'user');

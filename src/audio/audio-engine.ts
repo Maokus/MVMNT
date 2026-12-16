@@ -89,8 +89,8 @@ export class AudioEngine {
                     if (!t || t.type !== 'audio') continue;
                     next[id] = { gain: t.gain, mute: t.mute, solo: t.solo };
                     const prev = lastSnapshot[id];
-                    if (!prev || prev.gain !== t.gain) this.applyGain(id, t.gain);
                     if (!prev || prev.mute !== t.mute) this.applyMuteState(id, t.mute);
+                    else if (!t.mute && prev.gain !== t.gain) this.applyGain(id, t.gain);
                 }
                 // If solo matrix changed (some track lost solo or new solo added) we need to recompute audible set.
                 const soloChanged = Object.keys(next).some((id) => {
