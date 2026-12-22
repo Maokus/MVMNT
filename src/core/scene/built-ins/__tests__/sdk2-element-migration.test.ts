@@ -115,7 +115,16 @@ describe('SDK 2 element migration inventory', () => {
         }
     });
 
-    it('reuses static built-in content until the element changes', () => {
+    it('reuses static built-in content as fresh isolated render objects until the element changes', () => {
+        const snapshot = (value: unknown): unknown => {
+            if (Array.isArray(value)) return value.map(snapshot);
+            if (value && typeof value === 'object') {
+                return Object.fromEntries(
+                    Object.keys(value).map((key) => [key, snapshot((value as Record<string, unknown>)[key])])
+                );
+            }
+            return typeof value === 'function' ? '[function]' : value;
+        };
         const element = sceneElementRegistry.createElement('basicShapes', {
             id: 'shape',
             shapeType: 'rectangle',
@@ -125,11 +134,23 @@ describe('SDK 2 element migration inventory', () => {
 
         const first = element.buildRenderObjects({}, 0)[0];
         const second = element.buildRenderObjects({}, 5)[0];
-        expect(second).toBe(first);
+        expect(second).not.toBe(first);
+        expect(second.constructor).toBe(first.constructor);
+        expect(snapshot(second)).toEqual(snapshot(first));
+        expect((second as any).children).not.toBe((first as any).children);
+        expect((second as any).children[0]).toBe((first as any).children[0]);
+        expect(Object.isFrozen((second as any).children[0])).toBe(true);
+
+        // Downstream frame mutations must not leak back into later cached frames.
+        const firstSnapshot = snapshot(first);
+        (second as any).setVisible(false);
+        (second as any).children[0] = null;
+        const third = element.buildRenderObjects({}, 7)[0];
+        expect(snapshot(third)).toEqual(firstSnapshot);
 
         element.updateConfig({ rectWidth: 300 });
         const updated = element.buildRenderObjects({}, 5)[0];
-        expect(updated).not.toBe(first);
+        expect(updated.getVisualBounds()).not.toEqual(first.getVisualBounds());
 
         const animated = sceneElementRegistry.createElement('basicShapes', {
             id: 'animated-shape',
