@@ -1607,8 +1607,12 @@
             color 100ms ease;
     }
 
-    .scene-node-row:hover {
+    .scene-node-row:not(.is-locked):hover {
         background-color: rgba(255, 255, 255, 0.055);
+    }
+
+    .scene-node-row.is-locked {
+        cursor: not-allowed;
     }
 
     .scene-node-row.is-selected {
@@ -1696,6 +1700,10 @@
 
     .scene-node-action {
         opacity: 0.62;
+    }
+
+    .scene-node-lock-indicator {
+        @apply inline-flex h-5 w-5 items-center justify-center text-[10px] text-neutral-400;
     }
 
     .scene-node-action.is-on,

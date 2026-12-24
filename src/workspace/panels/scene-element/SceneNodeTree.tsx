@@ -115,11 +115,12 @@ interface NodeRowProps {
     node: SceneNode;
     siblingIds: string[];
     depth: number;
+    onSelectionFeedback?: (message: string | null) => void;
     /** Flat virtualized lists render descendants separately. */
     renderChildren?: boolean;
 }
 
-function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: NodeRowProps) {
+function NodeRowImpl({ graph, node, siblingIds, depth, onSelectionFeedback, renderChildren = true }: NodeRowProps) {
     const elementType = useSceneStore((state) =>
         node.kind === 'element' ? state.elements[node.elementId]?.type : undefined
     );
@@ -210,6 +211,17 @@ function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: 
         dispatchSceneCommand({ type: 'setNodeName', nodeId: node.id, name }, { source: 'SceneNodeTree.rename' });
     };
     const select = (event: React.MouseEvent) => {
+        if (effectivelyLocked) {
+            onSelectionFeedback?.(
+                inheritedLocked
+                    ? 'Locked by parent group'
+                    : node.kind === 'group'
+                      ? 'Group is locked'
+                      : 'Element is locked'
+            );
+            return;
+        }
+        onSelectionFeedback?.(null);
         selectNode(node.id, {
             toggle: event.metaKey || event.ctrlKey,
             range: event.shiftKey,
@@ -286,7 +298,7 @@ function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: 
     return (
         <>
             <div
-                className={`scene-node-row${selected ? ' is-selected' : ''}${active ? ' is-active' : ''}${descendantSelected ? ' has-selected-descendant' : ''}${dropPosition ? ` drop-${dropPosition}` : ''}`}
+                className={`scene-node-row${selected ? ' is-selected' : ''}${active ? ' is-active' : ''}${effectivelyLocked ? ' is-locked' : ''}${descendantSelected ? ' has-selected-descendant' : ''}${dropPosition ? ` drop-${dropPosition}` : ''}`}
                 ref={rowRef}
                 style={{ paddingLeft: `${depth * 14 + 5}px` }}
                 role="treeitem"
@@ -386,18 +398,23 @@ function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: 
                 >
                     {node.localVisible ? <FaEye /> : <FaEyeSlash />}
                 </button>
-                <button
-                    className={`scene-node-action${node.localLocked ? ' is-on' : ''}`}
-                    aria-label={node.localLocked ? `Unlock ${node.name}` : `Lock ${node.name}`}
-                    title={inheritedLocked ? 'Locked by parent' : node.localLocked ? 'Unlock' : 'Lock'}
-                    disabled={inheritedLocked}
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        command('locked');
-                    }}
-                >
-                    {effectivelyLocked ? <FaLock /> : <FaUnlock />}
-                </button>
+                {inheritedLocked ? (
+                    <span className="scene-node-lock-indicator" title="Locked by parent group">
+                        <FaLock role="img" aria-label="Locked by parent group" />
+                    </span>
+                ) : (
+                    <button
+                        className={`scene-node-action${node.localLocked ? ' is-on' : ''}`}
+                        aria-label={node.localLocked ? `Unlock ${node.name}` : `Lock ${node.name}`}
+                        title={node.localLocked ? 'Unlock' : 'Lock'}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            command('locked');
+                        }}
+                    >
+                        {node.localLocked ? <FaLock /> : <FaUnlock />}
+                    </button>
+                )}
             </div>
             {renderChildren && node.kind === 'group' && expanded
                 ? [...node.children]
@@ -409,6 +426,7 @@ function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: 
                               node={graph.nodesById[childId]}
                               siblingIds={node.children}
                               depth={depth + 1}
+                              onSelectionFeedback={onSelectionFeedback}
                           />
                       ))
                 : null}
@@ -475,6 +493,15 @@ export function resolveTreeRowTarget(
 
 export function SceneNodeTree() {
     const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+    const [selectionFeedback, setSelectionFeedback] = useState<{ message: string } | null>(null);
+    const reportSelectionFeedback = useCallback((message: string | null) => {
+        setSelectionFeedback(message ? { message } : null);
+    }, []);
+    useEffect(() => {
+        if (!selectionFeedback) return;
+        const timeout = setTimeout(() => setSelectionFeedback(null), 3500);
+        return () => clearTimeout(timeout);
+    }, [selectionFeedback]);
     const graph = useSceneStore((state) => state.graph);
     const selectedNodeIds = useSelectionStore((state) => state.selectedNodeIds);
     const activeNodeId = useSelectionStore((state) => state.activeNodeId);
@@ -628,11 +655,20 @@ export function SceneNodeTree() {
             }}
         >
             <div className="scene-node-toolbar" role="toolbar" aria-label="Scene hierarchy actions">
-                <span className="scene-node-selection-count">
-                    {selectedNodeIds.length
-                        ? `${selectedNodeIds.length} selected`
-                        : flatRows.length > 0 && 'No selection'}
+                <span
+                    className={selectionFeedback ? 'scene-node-selection-count text-amber-300' : 'sr-only'}
+                    role="status"
+                    title={selectionFeedback?.message}
+                >
+                    {selectionFeedback?.message}
                 </span>
+                {!selectionFeedback && (
+                    <span className="scene-node-selection-count">
+                        {selectedNodeIds.length
+                            ? `${selectedNodeIds.length} selected`
+                            : flatRows.length > 0 && 'No selection'}
+                    </span>
+                )}
                 <button
                     disabled={!canGroup}
                     onClick={() => executeCommand(SCENE_COMMANDS.group)}
@@ -702,6 +738,7 @@ export function SceneNodeTree() {
                                 node={row.node}
                                 siblingIds={row.siblingIds}
                                 depth={row.depth}
+                                onSelectionFeedback={reportSelectionFeedback}
                                 renderChildren={false}
                             />
                         </div>
