@@ -9,6 +9,7 @@ import { TransportSection } from './TransportSection';
 import { UndoSection } from './UndoSection';
 import { PerspectiveDiagnosticsSection } from './PerspectiveDiagnosticsSection';
 import { useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
+import { isDeveloperOverlayShortcut } from '@context/shortcuts/overlayShortcuts';
 import { BUILD_INFO, shouldEnableDevelopmentTools } from '@app/build-info';
 
 const MAX_RECENT_COMMANDS = 5;
@@ -122,7 +123,7 @@ export const DeveloperOverlay: React.FC = () => {
         id: 'focused-control.developer-overlay',
         domain: 'focused-control',
         enabled,
-        matches: (event) => event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && event.code === 'KeyD',
+        matches: isDeveloperOverlayShortcut,
         handle: (event) => {
             event.preventDefault();
             setVisible((prev) => !prev);
@@ -169,70 +170,59 @@ export const DeveloperOverlay: React.FC = () => {
     };
 
     return (
-        <div
-            style={{
-                position: 'fixed',
-                bottom: 16,
-                right: 16,
-                background: 'rgba(15, 23, 42, 0.88)',
-                color: '#cbd5f5',
-                fontSize: 12,
-                padding: '16px 18px',
-                fontFamily:
-                    'ui-monospace, SFMono-Regular, SFMono, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-                borderRadius: 12,
-                zIndex: 9999,
-                width: 420,
-                maxHeight: '82vh',
-                overflowY: 'auto',
-                boxShadow: '0 18px 40px rgba(15, 23, 42, 0.6)',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(148, 163, 184, 0.35)',
-            }}
+        <aside
+            aria-labelledby="developer-overlay-title"
+            className="fixed bottom-4 right-4 z-[9999] flex max-h-[82dvh] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded border border-neutral-700 bg-neutral-900 text-xs text-neutral-200 shadow-xl"
         >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <strong style={{ letterSpacing: 0.5 }}>Development Overlay</strong>
-                <span style={{ fontSize: 10, opacity: 0.75 }}>Press Ctrl+Shift+D to toggle</span>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-800/60 px-3 py-2">
+                <h2 id="developer-overlay-title" className="text-sm font-semibold text-white">
+                    Development Overlay
+                </h2>
+                <kbd className="rounded border border-neutral-700 bg-neutral-800 px-1.5 py-0.5 font-mono text-[11px] text-neutral-200">
+                    Ctrl + Shift + D
+                </kbd>
             </div>
 
-            <TransportSection
-                open={sectionsOpen.transport}
-                onToggle={() => toggleSection('transport')}
-                transportState={transportState}
-            />
+            <div className="space-y-2 overflow-y-auto p-3">
+                <TransportSection
+                    open={sectionsOpen.transport}
+                    onToggle={() => toggleSection('transport')}
+                    transportState={transportState}
+                />
 
-            <TelemetrySection
-                title="Scene Telemetry"
-                metrics={sceneMetrics}
-                open={sectionsOpen.scene}
-                onToggle={() => toggleSection('scene')}
-                subtitle={`${sceneMetrics.totalCommands} cmds`}
-                emptyLabel="No scene commands yet."
-                maxRecent={3}
-            />
+                <TelemetrySection
+                    title="Scene Telemetry"
+                    metrics={sceneMetrics}
+                    open={sectionsOpen.scene}
+                    onToggle={() => toggleSection('scene')}
+                    subtitle={`${sceneMetrics.totalCommands} cmds`}
+                    emptyLabel="No scene commands yet."
+                    maxRecent={3}
+                />
 
-            <TelemetrySection
-                title="Timeline Telemetry"
-                metrics={timelineMetrics}
-                open={sectionsOpen.timeline}
-                onToggle={() => toggleSection('timeline')}
-                subtitle={`${timelineMetrics.totalCommands} cmds`}
-                emptyLabel="No timeline commands yet."
-            />
+                <TelemetrySection
+                    title="Timeline Telemetry"
+                    metrics={timelineMetrics}
+                    open={sectionsOpen.timeline}
+                    onToggle={() => toggleSection('timeline')}
+                    subtitle={`${timelineMetrics.totalCommands} cmds`}
+                    emptyLabel="No timeline commands yet."
+                />
 
-            <AudioDiagnosticsSection open={sectionsOpen.audio} onToggle={() => toggleSection('audio')} />
+                <AudioDiagnosticsSection open={sectionsOpen.audio} onToggle={() => toggleSection('audio')} />
 
-            <AudioMemoryDiagnosticsSection
-                open={sectionsOpen.audioMemory}
-                onToggle={() => toggleSection('audioMemory')}
-            />
+                <AudioMemoryDiagnosticsSection
+                    open={sectionsOpen.audioMemory}
+                    onToggle={() => toggleSection('audioMemory')}
+                />
 
-            <UndoSection open={sectionsOpen.undo} onToggle={() => toggleSection('undo')} />
+                <UndoSection open={sectionsOpen.undo} onToggle={() => toggleSection('undo')} />
 
-            <PerspectiveDiagnosticsSection
-                open={sectionsOpen.perspective}
-                onToggle={() => toggleSection('perspective')}
-            />
-        </div>
+                <PerspectiveDiagnosticsSection
+                    open={sectionsOpen.perspective}
+                    onToggle={() => toggleSection('perspective')}
+                />
+            </div>
+        </aside>
     );
 };

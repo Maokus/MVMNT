@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { isTextEditingTarget, useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
+import { isControlsShortcut } from '@context/shortcuts/overlayShortcuts';
 import { isPanelVisible, useWorkspacePanelsStore, WORKSPACE_PANEL_IDS } from '@state/workspacePanelsStore';
 
 export function useWorkspaceMenu(
@@ -13,12 +14,7 @@ export function useWorkspaceMenu(
         id: 'document.controls',
         domain: 'document',
         enabled: !controlsOpen,
-        matches: (event) =>
-            !isTextEditingTarget(event.target) &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            (event.key === '?' || (event.code === 'Slash' && event.shiftKey)),
+        matches: (event) => !isTextEditingTarget(event.target) && isControlsShortcut(event),
         handle: (event) => {
             event.preventDefault();
             actions.controls();

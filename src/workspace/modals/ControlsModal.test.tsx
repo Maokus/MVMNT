@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerGlobalShortcut, resetGlobalShortcutsForTest } from '@context/shortcuts/shortcutRegistry';
+import { DeveloperOverlay } from '@workspace/dev/DeveloperOverlay';
+import { useWorkspaceMenu } from '@workspace/layout/useWorkspaceMenu';
 import { ControlsModal } from './ControlsModal';
 
 function Harness() {
     const [open, setOpen] = useState(false);
+    useWorkspaceMenu({ help: () => {}, controls: () => setOpen(true), community: () => {} }, open);
     return (
         <>
             <button onClick={() => setOpen(true)}>controls</button>
@@ -20,7 +23,7 @@ describe('ControlsModal', () => {
         resetGlobalShortcutsForTest();
     });
 
-    it('contains focus, blocks editor shortcuts, and restores focus on Escape', () => {
+    it('toggles with ?, blocks editor shortcuts, and restores focus on close', async () => {
         const editor = vi.fn(() => true);
         const unregister = registerGlobalShortcut({
             id: 'test.editor',
@@ -28,18 +31,53 @@ describe('ControlsModal', () => {
             matches: (event) => event.key.toLowerCase() === 'a',
             handle: editor,
         });
+        const escape = vi.fn(() => true);
+        registerGlobalShortcut({
+            id: 'test.escape',
+            domain: 'scene',
+            matches: (event) => event.key === 'Escape',
+            handle: escape,
+        });
         render(<Harness />);
         const opener = screen.getByRole('button', { name: 'controls' });
         opener.focus();
-        fireEvent.click(opener);
-        expect(screen.getByRole('dialog', { name: 'Controls' })).toBeInTheDocument();
-        expect(screen.getByText('Fit canvas and visible artwork')).toBeInTheDocument();
-        fireEvent.keyDown(window, { key: 'a' });
+        fireEvent.keyDown(opener, { key: '?', code: 'Slash', shiftKey: true });
+        const dialog = screen.getByRole('dialog', { name: 'Controls' });
+        await waitFor(() => expect(dialog).toHaveFocus());
+        fireEvent.keyDown(dialog, { key: 'a' });
         expect(editor).not.toHaveBeenCalled();
-        fireEvent.keyDown(window, { key: 'Escape' });
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        expect(escape).not.toHaveBeenCalled();
+        expect(dialog).toBeInTheDocument();
+        fireEvent.keyDown(dialog, { key: '?', code: 'Slash', shiftKey: true, repeat: true });
+        expect(dialog).toBeInTheDocument();
+        fireEvent.keyDown(dialog, { key: '?', code: 'Slash', shiftKey: true });
         expect(screen.queryByRole('dialog', { name: 'Controls' })).not.toBeInTheDocument();
-        expect(opener).toHaveFocus();
+        await waitFor(() => expect(opener).toHaveFocus());
         unregister();
+    });
+
+    it('lets the developer overlay toggle on and off while Controls stays open', () => {
+        render(
+            <>
+                <Harness />
+                <DeveloperOverlay />
+            </>
+        );
+        act(() =>
+            window.dispatchEvent(
+                new CustomEvent('mvmnt-debug-settings-changed', { detail: { showDevelopmentOverlay: true } })
+            )
+        );
+        expect(screen.getByText('Development Overlay')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'controls' }));
+        const dialog = screen.getByRole('dialog', { name: 'Controls' });
+        const toggle = { key: 'D', code: 'KeyD', ctrlKey: true, shiftKey: true };
+        fireEvent.keyDown(dialog, toggle);
+        expect(screen.queryByText('Development Overlay')).not.toBeInTheDocument();
+        fireEvent.keyDown(dialog, toggle);
+        expect(screen.getByText('Development Overlay')).toBeInTheDocument();
+        expect(dialog).toBeInTheDocument();
     });
 
     it('focuses the dialog surface rather than the close button on open', async () => {

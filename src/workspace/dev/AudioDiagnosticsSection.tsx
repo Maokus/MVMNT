@@ -14,7 +14,7 @@ import {
 } from '@state/audioDiagnosticsStore';
 import { useAudioMemoryDiagnosticsStore } from '@state/audioMemoryDiagnosticsStore';
 import { useTimelineStore } from '@state/timelineStore';
-import { CollapsibleCard, Section } from './Section';
+import { Section } from './Section';
 
 type DescriptorRecord = {
     descriptor: AudioFeatureDescriptor;
@@ -158,9 +158,9 @@ type DiagnosticsListProps = {
 const MetricCell: React.FC<{ label: string; value: string }> = ({ label, value }) => (
     <div
         style={{
-            border: '1px solid rgba(148, 163, 184, 0.22)',
+            border: '1px solid rgba(115, 115, 115, 0.3)',
             borderRadius: 6,
-            background: 'rgba(15, 23, 42, 0.35)',
+            background: 'rgba(38, 38, 38, 0.5)',
             padding: '7px 8px',
             minWidth: 0,
         }}
@@ -280,7 +280,7 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
                     </pre>
                 </details>
             )}
-            <CollapsibleCard
+            <Section
                 title="Audio Memory"
                 open={memoryOpen}
                 onToggle={() => setMemoryOpen((prev) => !prev)}
@@ -321,10 +321,10 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
                                 type="button"
                                 onClick={clearMemoryEvents}
                                 style={{
-                                    background: 'rgba(15, 23, 42, 0.6)',
-                                    border: '1px solid rgba(148, 163, 184, 0.3)',
+                                    background: 'rgba(38, 38, 38, 0.8)',
+                                    border: '1px solid rgba(115, 115, 115, 0.4)',
                                     borderRadius: 4,
-                                    color: '#cbd5f5',
+                                    color: '#d4d4d4',
                                     cursor: 'pointer',
                                     fontSize: 10,
                                     padding: '3px 6px',
@@ -340,19 +340,19 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
                                 <li
                                     key={event.id}
                                     style={{
-                                        border: '1px solid rgba(148, 163, 184, 0.22)',
+                                        border: '1px solid rgba(115, 115, 115, 0.3)',
                                         borderRadius: 6,
                                         background:
                                             event.severity === 'warning'
                                                 ? 'rgba(120, 53, 15, 0.32)'
                                                 : event.severity === 'error'
                                                   ? 'rgba(127, 29, 29, 0.32)'
-                                                  : 'rgba(15, 23, 42, 0.35)',
+                                                  : 'rgba(38, 38, 38, 0.5)',
                                         padding: '7px 8px',
                                     }}
                                 >
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                                        <strong style={{ color: event.severity === 'warning' ? '#fbbf24' : '#e2e8f0' }}>
+                                        <strong style={{ color: event.severity === 'warning' ? '#fbbf24' : '#e5e5e5' }}>
                                             {event.stage}
                                         </strong>
                                         <span style={{ opacity: 0.55 }}>{formatRelativeTime(event.timestamp)}</span>
@@ -374,7 +374,7 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
                         <div style={{ opacity: 0.65 }}>No import/cache memory events yet.</div>
                     )}
                 </div>
-            </CollapsibleCard>
+            </Section>
         </Section>
     );
 };
@@ -444,7 +444,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
             subtitle={`${featureRequests.length} req · ${cacheEntries.length} caches`}
         >
             <div style={{ display: 'grid', gap: 12 }}>
-                <CollapsibleCard
+                <Section
                     title="Scene Requests"
                     open={audioSubSectionsOpen.requests}
                     onToggle={() => toggleAudioSubSection('requests')}
@@ -468,9 +468,9 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                     <li
                                         key={key}
                                         style={{
-                                            border: '1px solid rgba(148, 163, 184, 0.25)',
+                                            border: '1px solid rgba(115, 115, 115, 0.3)',
                                             borderRadius: 6,
-                                            background: 'rgba(15, 23, 42, 0.35)',
+                                            background: 'rgba(38, 38, 38, 0.5)',
                                         }}
                                     >
                                         <button
@@ -486,7 +486,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                                 gap: 12,
                                                 background: 'transparent',
                                                 border: 'none',
-                                                color: '#e2e8f0',
+                                                color: '#e5e5e5',
                                                 cursor: 'pointer',
                                                 textAlign: 'left',
                                             }}
@@ -626,9 +626,9 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                     ) : (
                         <div style={{ opacity: 0.65, fontSize: 11 }}>No active scene requests.</div>
                     )}
-                </CollapsibleCard>
+                </Section>
 
-                <CollapsibleCard
+                <Section
                     title="Feature Cache State"
                     open={audioSubSectionsOpen.caches}
                     onToggle={() => toggleAudioSubSection('caches')}
@@ -648,9 +648,9 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                     <li
                                         key={key}
                                         style={{
-                                            border: '1px solid rgba(148, 163, 184, 0.25)',
+                                            border: '1px solid rgba(115, 115, 115, 0.3)',
                                             borderRadius: 6,
-                                            background: 'rgba(15, 23, 42, 0.35)',
+                                            background: 'rgba(38, 38, 38, 0.5)',
                                         }}
                                     >
                                         <button
@@ -666,7 +666,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                                 gap: 12,
                                                 background: 'transparent',
                                                 border: 'none',
-                                                color: '#e2e8f0',
+                                                color: '#e5e5e5',
                                                 cursor: 'pointer',
                                                 textAlign: 'left',
                                             }}
@@ -736,10 +736,10 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                     ) : (
                         <div style={{ opacity: 0.65, fontSize: 11 }}>No audio feature caches available.</div>
                     )}
-                </CollapsibleCard>
+                </Section>
 
                 {diffSummaries.length ? (
-                    <CollapsibleCard
+                    <Section
                         title="Cache Diagnostics"
                         open={audioSubSectionsOpen.diagnostics}
                         onToggle={() => toggleAudioSubSection('diagnostics')}
@@ -763,9 +763,9 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                     <li
                                         key={key}
                                         style={{
-                                            border: '1px solid rgba(148, 163, 184, 0.25)',
+                                            border: '1px solid rgba(115, 115, 115, 0.3)',
                                             borderRadius: 6,
-                                            background: 'rgba(15, 23, 42, 0.35)',
+                                            background: 'rgba(38, 38, 38, 0.5)',
                                         }}
                                     >
                                         <button
@@ -781,7 +781,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                                 gap: 12,
                                                 background: 'transparent',
                                                 border: 'none',
-                                                color: '#e2e8f0',
+                                                color: '#e5e5e5',
                                                 cursor: 'pointer',
                                                 textAlign: 'left',
                                             }}
@@ -895,7 +895,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                                 );
                             })}
                         </ul>
-                    </CollapsibleCard>
+                    </Section>
                 ) : (
                     <div style={{ opacity: 0.65, fontSize: 11 }}>No diagnostics diff information available.</div>
                 )}

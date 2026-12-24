@@ -41,7 +41,7 @@ function BetaTesterCredits() {
     const [showFullList, setShowFullList] = React.useState(false);
 
     return (
-        <section aria-labelledby="beta-testers-heading">
+        <section className="beta-testers-credits" aria-labelledby="beta-testers-heading">
             <h3 id="beta-testers-heading">Beta testers</h3>
             <ul
                 className={showFullList ? 'beta-testers-list' : 'beta-testers-list beta-testers-list--scrolling'}
@@ -105,7 +105,7 @@ const AboutPage: React.FC = () => {
                             Music Visualization & Motion eNgineering Tools
                         </p>
                         <p className="mt-3 text-neutral-400 leading-relaxed max-w-2xl">
-                            MVMNT (pronounced movement) is a free, open-source MIDI visualization & rendering tool by{' '}
+                            MVMNT (/ˈmuːv.mənt/) is a free, open-source MIDI visualization & rendering tool (mostly) by{' '}
                             <a
                                 className="text-indigo-300 hover:text-indigo-200 underline"
                                 href="https://maok.us"
@@ -141,6 +141,15 @@ const AboutPage: React.FC = () => {
                             <h3>Acknowledgements</h3>
                             <ul>
                                 <li>
+                                    yuuntal has contributed a lot of code :D check out the changelog for deets
+                                </li>
+                                <li>
+                                    <a href="https://x.com/vanilagy" target="_blank">
+                                        Weivblank
+                                    </a>{' '}
+                                    made some icons for the elements panel
+                                </li>
+                                <li>
                                     <a href="https://x.com/Kashiwade_music/status/1931349155101982945" target="_blank">
                                         Kashiwade's
                                     </a>{' '}
@@ -152,21 +161,11 @@ const AboutPage: React.FC = () => {
                                     </a>{' '}
                                     made Mediabunny which powers the rendering system!!!!
                                 </li>
-                                <li>
-                                    <a href="https://x.com/vanilagy" target="_blank">
-                                        Weivblank
-                                    </a>{' '}
-                                    made some icons for the elements panel :)
-                                </li>
-                                <li>
-                                    yuuntal made the modular layout system that lets you dock, stack, and resize panels
-                                    around the workspace :D
-                                </li>
                             </ul>
                         </section>
                         <BetaTesterCredits />
                         <section>
-                            <h3>Supporters</h3>
+                            <h3>Donors</h3>
                             <ul>
                                 <li>wolfboy_777</li>
                                 <li>geniway</li>

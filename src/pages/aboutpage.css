@@ -37,10 +37,19 @@
     @apply text-blue-400 hover:underline;
 }
 
+.beta-testers-credits {
+    @apply flex flex-col items-stretch;
+}
+
+.beta-testers-toggle {
+    @apply self-start;
+}
+
 @media (prefers-reduced-motion: no-preference) {
     .acknowledgements-boxes .beta-testers-list--scrolling:not(:has(a:focus-visible)) {
         position: relative;
-        height: 6rem;
+        flex: 1;
+        min-height: 6rem;
         overflow: clip;
     }
 

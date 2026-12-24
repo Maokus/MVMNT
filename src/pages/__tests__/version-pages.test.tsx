@@ -45,6 +45,7 @@ describe('version pages', () => {
             );
             const link = screen.getByRole('link', { name: 'Back to Home' });
             expect(link).toHaveAttribute('href', '/');
+            expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
             expect(link.parentElement?.querySelector('h1')).toBeInTheDocument();
         }
     );

@@ -30,9 +30,9 @@ export const TemplateInitializer: React.FC = () => {
     const setSceneAuthor = useSceneMetadataStore((state) => state.setAuthor);
     const setSceneAttribution = useSceneMetadataStore((state) => state.setAttribution);
     const setSceneName = useSceneMetadataStore((state) => state.setName);
-    const undo = (() => {
+    const resetUndo = (() => {
         try {
-            return useUndo();
+            return useUndo().reset;
         } catch {
             return null;
         }
@@ -161,7 +161,7 @@ export const TemplateInitializer: React.FC = () => {
                                 const metadataStore = useSceneMetadataStore.getState();
                                 const importedName = metadataStore.metadata?.name?.trim() || 'Untitled';
                                 const importedAuthor = metadataStore.metadata?.author?.trim() || '';
-                                undo?.reset();
+                                resetUndo?.();
                                 refreshSceneUI();
                                 const isBackgroundExport =
                                     sessionStorage.getItem('mvmnt.desktop.background-export.v1') !== null;
@@ -380,7 +380,7 @@ export const TemplateInitializer: React.FC = () => {
         setSceneAuthor,
         setSceneAttribution,
         setSceneName,
-        undo,
+        resetUndo,
         startTemplateLoading,
         finishTemplateLoading,
         updateTemplateLoading,

@@ -74,7 +74,7 @@ export const TelemetrySection: React.FC<TelemetrySectionProps> = ({
                 Total commands: <span>{metrics.totalCommands}</span>
             </div>
             <div>
-                Errors: <span style={{ color: metrics.errorCount ? '#f87171' : '#cbd5f5' }}>{metrics.errorCount}</span>
+                Errors: <span className={metrics.errorCount ? 'text-red-400' : undefined}>{metrics.errorCount}</span>
             </div>
             <div>
                 Avg duration: <span>{average}</span>

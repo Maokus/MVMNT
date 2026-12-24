@@ -27,6 +27,7 @@ export interface UndoController {
 
 export interface CreatePatchUndoOptions {
     maxDepth?: number;
+    onAvailabilityChange?: (canUndo: boolean, canRedo: boolean) => void;
 }
 
 interface UndoStackEntry {
@@ -44,12 +45,14 @@ class PatchUndoController implements UndoController {
     private stack: UndoStackEntry[] = [];
     private index: number = -1;
     private readonly maxDepth: number;
+    private readonly onAvailabilityChange?: CreatePatchUndoOptions['onAvailabilityChange'];
     private restoring = false;
     private unsubscribeScene?: () => void;
     private unsubscribeTimeline?: () => void;
 
     constructor(options: CreatePatchUndoOptions = {}) {
         this.maxDepth = Math.max(1, Math.min(options.maxDepth ?? 100, 200));
+        this.onAvailabilityChange = options.onAvailabilityChange;
         this.unsubscribeScene = registerSceneCommandCommitListener((event) => this.onSceneCommand(event));
         this.unsubscribeTimeline = registerTimelineCommandCommitListener((event) => this.onTimelineCommand(event));
         this.exposeGlobals();
@@ -109,6 +112,7 @@ class PatchUndoController implements UndoController {
         if (last && this.canEntriesMerge(last, entry)) {
             this.stack[this.stack.length - 1] = this.mergeEntries(last, entry);
             this.index = this.stack.length - 1;
+            this.notifyAvailability();
             return;
         }
         this.stack.push(entry);
@@ -116,6 +120,7 @@ class PatchUndoController implements UndoController {
             this.stack.shift();
         }
         this.index = this.stack.length - 1;
+        this.notifyAvailability();
     }
 
     private canEntriesMerge(existing: UndoStackEntry, incoming: UndoStackEntry): boolean {
@@ -181,6 +186,7 @@ class PatchUndoController implements UndoController {
         last.timestamp = Date.now();
         last.event = event;
         this.index = this.stack.length - 1;
+        this.notifyAvailability();
     }
 
     private applySceneCommands(commands: SceneCommandPatch['undo']): void {
@@ -226,6 +232,10 @@ class PatchUndoController implements UndoController {
         return this.index < this.stack.length - 1;
     }
 
+    private notifyAvailability(): void {
+        this.onAvailabilityChange?.(this.canUndo(), this.canRedo());
+    }
+
     undo(): void {
         if (!this.canUndo()) return;
         const entry = this.stack[this.index];
@@ -244,6 +254,7 @@ class PatchUndoController implements UndoController {
         } finally {
             this.restoring = false;
         }
+        this.notifyAvailability();
     }
 
     redo(): void {
@@ -264,11 +275,13 @@ class PatchUndoController implements UndoController {
         } finally {
             this.restoring = false;
         }
+        this.notifyAvailability();
     }
 
     reset(): void {
         this.stack = [];
         this.index = -1;
+        this.notifyAvailability();
     }
 
     dispose(): void {

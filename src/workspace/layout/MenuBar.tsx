@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useScene } from '@context/SceneContext';
+import { useUndo } from '@context/UndoContext';
 import logo from '@assets/Logo_Transparent.png';
 import { FaCog, FaEllipsisV, FaFileExport, FaPen, FaSave } from 'react-icons/fa';
+import { LuHouse, LuRedo2, LuUndo2 } from 'react-icons/lu';
 import SceneSettingsModal from '@workspace/modals/SceneSettingsModal';
 import { BrowseTemplatesButton } from '@workspace/templates/BrowseTemplatesButton';
 import { easyModeTemplates } from '@workspace/templates/easyModeTemplates';
 import { useTemplateApply } from '@workspace/templates/useTemplateApply';
 import type { TemplateDefinition } from '@workspace/templates/types';
 import { matchesShortcut, useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
-import { Button } from '@workspace/components/Button';
+import { Button, buttonClasses } from '@workspace/components/Button';
 import { CommandContextMenu, type CommandMenuEntry } from '@workspace/components/CommandContextMenu';
 import { useDocumentSaveStatusStore } from '@state/documentSaveStatusStore';
 
@@ -100,6 +102,7 @@ const MenuButton: React.FC<{
 
 const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
     const { sceneName, renameScene, saveToLocal, saveAs, isDirty, leaveWorkspace } = useScene();
+    const { canUndo, canRedo, undo, redo } = useUndo();
     const navigate = useNavigate();
     const [isEditingName, setIsEditingName] = useState(false);
     const sceneNameInputRef = useRef<HTMLInputElement>(null);
@@ -181,9 +184,42 @@ const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
     return (
         <>
             <div className="menu-bar">
-                <Link to="/" onClick={handleGoHome} title="Go to Home" className="justify-self-start">
-                    <img width="40" src={logo} alt="MVMNT" />
-                </Link>
+                <div className="flex shrink-0 items-center gap-1 justify-self-start">
+                    <Link to="/" onClick={handleGoHome} title="Go to Home" className="mr-2">
+                        <img width="40" src={logo} alt="MVMNT" />
+                    </Link>
+                    <Link
+                        to="/"
+                        onClick={handleGoHome}
+                        aria-label="Home"
+                        title="Home"
+                        className={buttonClasses('icon', 'full')}
+                    >
+                        <LuHouse size={16} aria-hidden="true" />
+                    </Link>
+                    <Button
+                        variant="icon"
+                        size="full"
+                        onClick={undo}
+                        disabled={!canUndo}
+                        aria-label="Undo"
+                        title="Undo"
+                        className="disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-neutral-400"
+                    >
+                        <LuUndo2 size={16} aria-hidden="true" />
+                    </Button>
+                    <Button
+                        variant="icon"
+                        size="full"
+                        onClick={redo}
+                        disabled={!canRedo}
+                        aria-label="Redo"
+                        title="Redo"
+                        className="disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-neutral-400"
+                    >
+                        <LuRedo2 size={16} aria-hidden="true" />
+                    </Button>
+                </div>
 
                 <div className="menu-section scene-name-section">
                     <div className="scene-name-container">
@@ -236,7 +272,7 @@ const MenuBar: React.FC<MenuBarProps> = ({ onCommunity }) => {
                     </div>
                 </div>
 
-                <div className="menu-section menu-actions">
+                <div className="menu-section menu-actions max-[480px]:col-span-2 max-[480px]:flex-wrap">
                     <Button variant="secondary" title="Community" onClick={() => onCommunity?.()}>
                         Community
                     </Button>

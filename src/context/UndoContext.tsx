@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPatchUndoController } from '@persistence/index';
 import { useTimelineStore } from '@state/timelineStore';
 import { isTextEditingTarget, useGlobalShortcut } from './shortcuts/shortcutRegistry';
@@ -15,27 +15,34 @@ interface UndoContextValue {
 const UndoContext = createContext<UndoContextValue | undefined>(undefined);
 
 export const UndoProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const enabled = true; // persistence always enabled
     const controllerRef = useRef<ReturnType<typeof createPatchUndoController> | null>(null);
-    const [, forceTick] = useState(0);
+    const [canUndo, setCanUndo] = useState(false);
+    const [canRedo, setCanRedo] = useState(false);
 
-    // Initialize controller once when enabled
     useEffect(() => {
-        if (!controllerRef.current) {
-            // timelineStore is imported; we just pass store reference (not used internally yet but future-proof)
-            controllerRef.current = createPatchUndoController(useTimelineStore, { maxDepth: 50 });
-            try {
-                console.debug('[Persistence] UndoProvider controller created (enabled=', enabled, ')');
-            } catch {}
-        }
-        // Force a tick so consumers re-read canUndo/canRedo
-        const id = setInterval(() => forceTick((t) => t + 1), 500); // lightweight polling to update buttons if added later
+        const controller = createPatchUndoController(useTimelineStore, {
+            maxDepth: 50,
+            onAvailabilityChange: (undoAvailable, redoAvailable) => {
+                if (!controllerRef.current) return;
+                setCanUndo(undoAvailable);
+                setCanRedo(redoAvailable);
+            },
+        });
+        controllerRef.current = controller;
         return () => {
-            clearInterval(id);
-            controllerRef.current?.dispose();
             controllerRef.current = null;
+            controller.dispose();
         };
-    }, [enabled]);
+    }, []);
+
+    const applyHistory = useCallback((action: 'undo' | 'redo') => {
+        const controller = controllerRef.current;
+        if (!controller || (action === 'undo' ? !controller.canUndo() : !controller.canRedo())) return false;
+        controller[action]();
+        window.dispatchEvent(new CustomEvent('mvmnt-undo-applied'));
+        return true;
+    }, []);
+    const reset = useCallback(() => controllerRef.current?.reset(), []);
 
     useGlobalShortcut({
         id: 'undo.history',
@@ -46,38 +53,22 @@ export const UndoProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ['z', 'y'].includes(event.key.toLowerCase()),
         handle: (event) => {
             const redo = event.key.toLowerCase() === 'y' || event.shiftKey;
-            const controller = controllerRef.current;
-            if (!controller || (redo ? !controller.canRedo() : !controller.canUndo())) return false;
+            if (!applyHistory(redo ? 'redo' : 'undo')) return false;
             event.preventDefault();
-            if (redo) controller.redo();
-            else controller.undo();
-            forceTick((tick) => tick + 1);
-            window.dispatchEvent(new CustomEvent('mvmnt-undo-applied'));
             return true;
         },
     });
 
     const value: UndoContextValue = useMemo(
         () => ({
-            canUndo: !!controllerRef.current?.canUndo(),
-            canRedo: !!controllerRef.current?.canRedo(),
-            undo: () => {
-                controllerRef.current?.undo();
-                forceTick((t) => t + 1);
-                window.dispatchEvent(new CustomEvent('mvmnt-undo-applied'));
-            },
-            redo: () => {
-                controllerRef.current?.redo();
-                forceTick((t) => t + 1);
-                window.dispatchEvent(new CustomEvent('mvmnt-undo-applied'));
-            },
-            reset: () => {
-                controllerRef.current?.reset();
-                forceTick((t) => t + 1);
-            },
-            enabled,
+            canUndo,
+            canRedo,
+            undo: () => applyHistory('undo'),
+            redo: () => applyHistory('redo'),
+            reset,
+            enabled: true,
         }),
-        [enabled, forceTick]
+        [applyHistory, canUndo, canRedo, reset]
     );
 
     return <UndoContext.Provider value={value}>{children}</UndoContext.Provider>;

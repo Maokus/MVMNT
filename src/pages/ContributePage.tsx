@@ -7,16 +7,16 @@ const ContributePage: React.FC = () => {
     return (
         <div className="min-h-screen bg-neutral-800 text-neutral-200 px-6 py-10">
             <main className="max-w-3xl mx-auto">
-                <div className="mb-10 flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                        <h1 className="text-4xl font-extrabold tracking-tight text-white">Contribute</h1>
-                        <p className="mt-3 text-neutral-400 leading-relaxed max-w-2xl">
-                            MVMNT is a passion project developed and hosted entirely at my own expense. Your support
-                            keeps the app running, builds new features, and motivates continued development.
-                        </p>
-                    </div>
+                <header className="mb-10 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-3 sm:gap-x-4">
+                    <h1 className="text-2xl font-extrabold tracking-tight text-white min-[380px]:text-3xl sm:text-4xl">
+                        Contribute
+                    </h1>
                     <BackToHomeLink />
-                </div>
+                    <p className="col-span-2 max-w-2xl leading-relaxed text-neutral-400">
+                        MVMNT is a passion project developed and hosted entirely at my own expense. Your support keeps
+                        the app running, builds new features, and motivates continued development.
+                    </p>
+                </header>
 
                 <div className="space-y-8">
                     {/* Spread the word */}

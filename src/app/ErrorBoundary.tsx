@@ -1,4 +1,5 @@
 import React from 'react';
+import { LuHouse } from 'react-icons/lu';
 
 interface AppErrorBoundaryState {
     error: Error | null;
@@ -36,9 +37,10 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
                             Reload
                         </button>
                         <a
-                            className="rounded bg-neutral-800 px-4 py-2 text-sm no-underline hover:bg-neutral-700"
+                            className="inline-flex items-center gap-2 rounded bg-neutral-800 px-4 py-2 text-sm no-underline hover:bg-neutral-700"
                             href="/"
                         >
+                            <LuHouse size={16} aria-hidden="true" />
                             Back to home
                         </a>
                     </div>
