@@ -8,6 +8,8 @@ import {
     findKeyframeAtTick,
     encodePropertyOwner,
     decodePropertyOwner,
+    encodePropertyTarget,
+    decodePropertyTarget,
 } from '../types';
 import type { AutomationKeyframe } from '../types';
 
@@ -22,6 +24,12 @@ describe('automation/types utilities', () => {
         expect(node).not.toBe(element);
         expect(decodePropertyOwner(node)).toEqual({ kind: 'node', id: 'same:id' });
         expect(decodePropertyOwner(element)).toEqual({ kind: 'element', id: 'same:id' });
+    });
+
+    it('round-trips structured targets', () => {
+        const target = elementPropertyTarget('same:id', 'group.path:with:colons');
+        expect(decodePropertyTarget(encodePropertyTarget(target))).toEqual(target);
+        expect(decodePropertyTarget('not-a-target')).toBeNull();
     });
 
     describe('createChannel', () => {

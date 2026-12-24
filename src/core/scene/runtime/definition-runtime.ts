@@ -1,3 +1,5 @@
+import type { FeatureDataResult } from '@audio/features/sceneApi';
+import type { AudioFeatureFrame } from '../../../../packages/plugin-sdk/src/audio';
 import { BoundSceneElement } from '@core/scene/runtime/bound-scene-element';
 import type { EnhancedConfigSchema } from '@core/scene/runtime/schema';
 import { insertElementConfig } from '@core/scene/runtime/schema-builders';
@@ -56,6 +58,35 @@ const finiteRange = (start: number, end: number, operation: string): Result<true
 
 const frozenArray = <T extends object>(items: readonly T[]): readonly Readonly<T>[] =>
     Object.freeze(items.map((item) => Object.freeze({ ...item })));
+
+const STATIC_CONTENT_TYPES = new Set(['basicShapes', 'textOverlay']);
+
+function pluginAudioFeatureFrame(timeSeconds: number, frame: FeatureDataResult): AudioFeatureFrame {
+    const value = Object.freeze([...frame.values]);
+    const metadata = frame.metadata?.frame as
+        (FeatureDataResult['metadata']['frame'] & { sampleRate?: number }) | undefined;
+    const base = {
+        timeSeconds,
+        value,
+        ...(typeof metadata?.sampleRate === 'number' ? { sampleRate: metadata.sampleRate } : {}),
+    };
+    const channels = metadata?.channelValues;
+    if (channels?.length) {
+        const channelValues = Object.freeze(channels.map((channel) => Object.freeze([...channel])));
+        return Object.freeze({ ...base, channelValues });
+    }
+    if (metadata && channels && metadata.channels === value.length && value.length > 0) {
+        // Wide numeric frames store one scalar per channel. Expand only for SDK consumers that read it.
+        let channelValues: readonly (readonly number[])[] | undefined;
+        return Object.freeze({
+            ...base,
+            get channelValues() {
+                return (channelValues ??= Object.freeze(value.map((sample) => Object.freeze([sample]))));
+            },
+        });
+    }
+    return channels ? Object.freeze({ ...base, channelValues: Object.freeze([]) }) : Object.freeze(base);
+}
 
 const runtimeNow = () => performance.now();
 
@@ -486,24 +517,7 @@ function createContext(
                     return err(
                         diagnostic('RESOURCE_UNAVAILABLE', 'Audio feature is unavailable', 'audio.sampleFeature')
                     );
-                const frameMetadata = frame.metadata?.frame as
-                    { channelValues?: readonly (readonly number[])[]; sampleRate?: number } | undefined;
-                return ok(
-                    Object.freeze({
-                        timeSeconds: args.timeSeconds,
-                        value: Object.freeze([...frame.values]),
-                        ...(frameMetadata?.channelValues
-                            ? {
-                                  channelValues: Object.freeze(
-                                      frameMetadata.channelValues.map((channel) => Object.freeze([...channel]))
-                                  ),
-                              }
-                            : {}),
-                        ...(typeof frameMetadata?.sampleRate === 'number'
-                            ? { sampleRate: frameMetadata.sampleRate }
-                            : {}),
-                    })
-                );
+                return ok(pluginAudioFeatureFrame(args.timeSeconds, frame));
             },
             sampleFeatureRange(args: {
                 trackId: string;
@@ -531,28 +545,7 @@ function createContext(
                     endTime: args.endSeconds,
                     stepSec: args.stepSeconds,
                 });
-                return ok(
-                    Object.freeze(
-                        frames.map((frame) => {
-                            const metadata = frame.result.metadata?.frame as
-                                { channelValues?: readonly (readonly number[])[]; sampleRate?: number } | undefined;
-                            return Object.freeze({
-                                timeSeconds: frame.time,
-                                value: Object.freeze([...frame.result.values]),
-                                ...(metadata?.channelValues
-                                    ? {
-                                          channelValues: Object.freeze(
-                                              metadata.channelValues.map((channel) => Object.freeze([...channel]))
-                                          ),
-                                      }
-                                    : {}),
-                                ...(typeof metadata?.sampleRate === 'number'
-                                    ? { sampleRate: metadata.sampleRate }
-                                    : {}),
-                            });
-                        })
-                    )
-                );
+                return ok(Object.freeze(frames.map(({ result, time }) => pluginAudioFeatureFrame(time, result))));
             },
             sampleFeatureMatrix(args: {
                 trackId: string;
@@ -778,6 +771,7 @@ export function createPluginDefinitionScope(
 
     class V2SceneElement extends BoundSceneElement {
         readonly hasSimulation = !!definition.simulation;
+        private readonly staticContent: boolean;
         private readonly previewSession = {};
         private readonly simulations = new Map<
             object,
@@ -802,6 +796,10 @@ export function createPluginDefinitionScope(
         private lastReadySimulationOutput?: RenderObject[];
         private notReadySince?: number;
         private simulationTransitionTimer?: ReturnType<typeof setTimeout>;
+
+        protected override get canCacheStaticContent(): boolean {
+            return this.staticContent && !this.hasSimulation && !this.hasKeyframeBindings;
+        }
 
         getSimulationStatus(session = this.previewSession) {
             return this.getSimulationReadiness(session).status;
@@ -1184,7 +1182,11 @@ export function createPluginDefinitionScope(
             }
         }
 
-        constructor(id: string = definition.type, config: Record<string, unknown> = {}) {
+        constructor(
+            id: string = definition.type,
+            config: Record<string, unknown> = {},
+            originKind: SceneElementOrigin['kind'] = 'plugin'
+        ) {
             const definitionSchema =
                 definition.schema && typeof definition.schema === 'object'
                     ? (definition.schema as { defaultConfig?: Record<string, unknown> })
@@ -1193,6 +1195,7 @@ export function createPluginDefinitionScope(
                 ...(definitionSchema?.defaultConfig ?? {}),
                 ...config,
             });
+            this.staticContent = originKind === 'built-in' && STATIC_CONTENT_TYPES.has(definition.type);
             if (controller.signal.aborted) {
                 this.instanceController.abort();
                 return;
@@ -1333,7 +1336,12 @@ export function createPluginDefinitionScope(
                 ticks: ticks?.ok ? ticks.value : null,
                 frame: null,
                 ...(_config?.canvas
-                    ? { viewport: Object.freeze({ width: _config.canvas.width, height: _config.canvas.height }) }
+                    ? {
+                          viewport: Object.freeze({
+                              width: _config.viewport?.width ?? _config.canvas.width,
+                              height: _config.viewport?.height ?? _config.canvas.height,
+                          }),
+                      }
                     : {}),
                 ...(Number.isFinite(_config?.duration) ? { durationSeconds: _config.duration } : {}),
                 ...(Number.isFinite(_config?.playRangeStartSec)
@@ -1388,7 +1396,7 @@ export function createPluginDefinitionScope(
             origin,
             schema: overrideCategory ? { ...schema, category: overrideCategory } : schema,
             create(config = {}) {
-                return new V2SceneElement(String(config.id ?? definition.type), config);
+                return new V2SceneElement(String(config.id ?? definition.type), config, origin.kind);
             },
         };
     };

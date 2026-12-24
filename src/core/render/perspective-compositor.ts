@@ -154,7 +154,11 @@ export class PerspectiveCompositor {
         if (sourceBounds.width <= 0 || sourceBounds.height <= 0) return true;
         const projected = projectedRectBounds(root, sourceBounds);
         if (!projected) return false;
-        const clipped = clipPerspectiveBounds(projected, canvas.width, canvas.height);
+        // preview canvases are smaller than the logical stage; clip in stage space.
+        const viewport = config.viewport;
+        const clipWidth = Number.isFinite(viewport?.width) && viewport!.width > 0 ? viewport!.width : canvas.width;
+        const clipHeight = Number.isFinite(viewport?.height) && viewport!.height > 0 ? viewport!.height : canvas.height;
+        const clipped = clipPerspectiveBounds(projected, clipWidth, clipHeight);
         if (!clipped) return true;
         const outputBounds = enclosePixelBounds(clipped);
         if (!outputBounds) return true;

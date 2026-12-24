@@ -22,6 +22,7 @@ import '@fontsource/inter/700-italic.css';
 import '@fontsource/inter/800-italic.css';
 import '@fontsource/inter/900-italic.css';
 import App from './App'; // Fast Refresh boundary
+import { AppErrorBoundary } from './ErrorBoundary';
 import { BrowserRouter } from 'react-router-dom';
 import { registerBuiltInAudioFeatureCalculators } from '@audio/features/audioFeatureAnalysis';
 import { useTimelineStore } from '@state/timelineStore';
@@ -74,8 +75,10 @@ installDialogFocusFix();
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 root.render(
     <React.StrictMode>
-        <BrowserRouter>
-            <App />
-        </BrowserRouter>
+        <AppErrorBoundary>
+            <BrowserRouter>
+                <App />
+            </BrowserRouter>
+        </AppErrorBoundary>
     </React.StrictMode>
 );

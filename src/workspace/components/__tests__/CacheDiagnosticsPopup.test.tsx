@@ -119,6 +119,23 @@ describe('CacheDiagnosticsPopup', () => {
             '42'
         );
     });
+    it('stops showing progress when calculation finishes without a pending frame', () => {
+        vi.spyOn(useAudioDiagnosticsStore.getState(), 'regenerateAll').mockImplementation(() => {});
+        useTimelineStore.setState({
+            audioFeatureCacheStatus: {
+                source: { state: 'ready', updatedAt: Date.now() },
+            },
+        });
+        useAudioDiagnosticsStore.setState({
+            missingPopupVisible: true,
+            diffs: [{ audioSourceId: 'source', missing: ['spectrum'], stale: [] }] as any,
+        });
+        render(<CacheDiagnosticsPopup />);
+        fireEvent.click(screen.getByRole('button', { name: 'Calculate' }));
+        expect(screen.queryByText('Calculating audio features')).not.toBeInTheDocument();
+        expect(screen.getByText('Audio analysis required')).toBeInTheDocument();
+    });
+
     it('preserves calculation progress while presentation is blocked', () => {
         vi.spyOn(useAudioDiagnosticsStore.getState(), 'regenerateAll').mockImplementation(() => {});
         useTimelineStore.setState({

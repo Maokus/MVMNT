@@ -4,7 +4,6 @@ import { CompositeLayer } from '@core/render/render-objects/composite-layer';
 import {
     applyMatrixToPoint,
     identityMatrix,
-    matricesEqual,
     multiplyMatrices,
     nodeTransformToMatrix,
     type Matrix2D,
@@ -34,6 +33,7 @@ export interface ResolvedSceneRecord extends SceneStructureRecord {
     elementId?: string;
     element?: SceneElementInstance;
     renderObjects: any[];
+    geometryPayload?: any;
     artworkBounds?: { x: number; y: number; width: number; height: number };
     artworkHull?: Array<{ x: number; y: number }>;
 }
@@ -98,16 +98,22 @@ class AffineRenderPayload {
     }
 }
 
+function isIdentityMatrix(matrix: Matrix2D): boolean {
+    return (
+        matrix[0] === 1 && matrix[1] === 0 && matrix[2] === 0 && matrix[3] === 1 && matrix[4] === 0 && matrix[5] === 0
+    );
+}
+
 function transformedPayload(source: any, matrix: Matrix2D, nodeTransform: NodeTransform, opacity: number): any {
     if (source instanceof PerspectiveElementRoot) {
         source.setResolvedNodeTransform(matrix, {
             x: nodeTransform.pivotX,
             y: nodeTransform.pivotY,
         });
-        source.setOpacity(source.opacity * opacity);
+        source.setOpacity(opacity);
         return source;
     }
-    if (matricesEqual(matrix, identityMatrix()) && opacity === 1) return source;
+    if (isIdentityMatrix(matrix) && opacity === 1) return source;
     return new AffineRenderPayload(source, matrix, opacity);
 }
 
@@ -242,11 +248,16 @@ export function resolveSceneFrame(options: {
                     record.element.buildRenderObjects(config, time) ?? [],
                     node.outputBlendMode
                 );
-                record.renderObjects = content.map((payload: any) =>
+                const transformed = content.map((payload: any) =>
                     transformedPayload(payload, record.nodeWorldTransform, node.userNodeTransform, effectiveOpacity)
                 );
-                renderObjects.push(...record.renderObjects);
-                Object.assign(record, boundsAndHull(record.renderObjects[0]));
+                // fully transparent elements stay unrendered but keep selectable geometry.
+                if (effectiveOpacity > 0) {
+                    record.renderObjects = transformed;
+                    renderObjects.push(...transformed);
+                }
+                record.geometryPayload = transformed[0];
+                Object.assign(record, boundsAndHull(record.geometryPayload));
             }
             elements.push(record);
             byElementId.set(node.elementId, record);

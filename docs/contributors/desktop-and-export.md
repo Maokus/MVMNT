@@ -15,7 +15,8 @@ receive generic filesystem or IPC access.
 The renderer serializes and validates `.mvt` packages; the main process chooses destinations and
 writes them atomically. The current document path remains in the main process. Recovery snapshots
 and large caches use desktop storage, and dirty documents are offered for recovery after an
-interrupted session.
+interrupted session. Media payloads above 8 MB are stored without deflate compression because they
+are already compressed or incompressible; the document JSON and small assets remain compressed.
 
 Desktop drag-and-drop is classified and size-checked before projects, plugins, MIDI, audio, images,
 or fonts are routed to their normal import flows.

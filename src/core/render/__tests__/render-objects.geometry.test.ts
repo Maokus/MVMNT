@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BezierPath } from '../render-objects/bezier';
 import { Arc } from '../render-objects/arc';
 import { Text } from '../render-objects/text';
@@ -97,6 +97,7 @@ describe('Arc render object', () => {
 describe('Text render object', () => {
     it('uses the full canvas ink box, including overhang, stroke, and shadow', () => {
         const previousContext = Text.__measureCtx;
+        Text.clearMeasurementCache();
         Text.__measureCtx = {
             font: '10px Arial',
             textBaseline: 'alphabetic',
@@ -123,6 +124,38 @@ describe('Text render object', () => {
             expect(text.getVisualBounds()).toEqual({ x: -26, y: 18, width: 124, height: 43 });
         } finally {
             Text.__measureCtx = previousContext;
+            Text.clearMeasurementCache();
+        }
+    });
+
+    it('reuses canvas metrics until the measurement cache is cleared', () => {
+        const previousContext = Text.__measureCtx;
+        const measureText = vi.fn(() => ({
+            width: 42,
+            actualBoundingBoxLeft: 0,
+            actualBoundingBoxRight: 42,
+            actualBoundingBoxAscent: 10,
+            actualBoundingBoxDescent: 2,
+        }));
+        Text.clearMeasurementCache();
+        Text.__measureCtx = {
+            font: '10px Arial',
+            textBaseline: 'alphabetic',
+            measureText,
+        } as unknown as CanvasRenderingContext2D;
+
+        try {
+            const text = new Text(0, 0, 'Cached line', '10px Arial');
+            text.getVisualBounds();
+            text.getVisualBounds();
+            expect(measureText).toHaveBeenCalledTimes(1);
+
+            Text.clearMeasurementCache();
+            text.getVisualBounds();
+            expect(measureText).toHaveBeenCalledTimes(2);
+        } finally {
+            Text.__measureCtx = previousContext;
+            Text.clearMeasurementCache();
         }
     });
 });

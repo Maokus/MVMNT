@@ -132,6 +132,45 @@ describe('tempoAlignedViewAdapter silence padding', () => {
         });
     });
 
+    it('keeps wide numeric frames flat instead of materializing per-bin arrays', () => {
+        const trackId = 'wide-spectrogram-track';
+        const featureKey = 'spectrogram';
+        const trackKey = buildFeatureTrackKey(featureKey, DEFAULT_PROFILE);
+        const channels = 1025;
+        const frameCount = 2;
+        const data = Float32Array.from(
+            { length: frameCount * channels },
+            (_, index) => -80 + ((index % channels) / channels) * 80
+        );
+
+        ingestTrack(trackId, {
+            key: trackKey,
+            calculatorId: 'mvmnt.spectrogram',
+            version: 1,
+            frameCount,
+            channels,
+            hopTicks: HOP_TICKS,
+            hopSeconds: HOP_SECONDS,
+            startTimeSeconds: 0,
+            tempoProjection: { hopTicks: HOP_TICKS, startTick: 0 },
+            format: 'float32',
+            data,
+            analysisProfileId: DEFAULT_PROFILE,
+            metadata: { minDecibels: -80, maxDecibels: 0 },
+            channelLayout: null,
+        } as AudioFeatureTrack);
+
+        const { sample } = getTempoAlignedFrame(useTimelineStore.getState(), {
+            trackId,
+            featureKey,
+            tick: HOP_TICKS,
+        });
+
+        expect(sample?.channels).toBe(channels);
+        expect(sample?.values).toHaveLength(channels);
+        expect(sample?.channelValues).toEqual([]);
+    });
+
     it('pads waveform-minmax frames with silent extrema when sampling beyond the cache', () => {
         const trackId = 'waveform-track';
         const featureKey = 'waveform';

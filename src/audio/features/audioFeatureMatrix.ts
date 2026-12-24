@@ -1,5 +1,6 @@
 import type { AudioTrack } from '@audio/audioTypes';
 import { resolveFeatureTrackFromCache } from './featureTrackIdentity';
+import { readFeatureTrackValue } from './featureValueCodec';
 import type { AudioFeatureTrack, AudioFeatureTrackFormat } from './audioFeatureTypes';
 import { getAudioClipsForTrack, getAudioClipTimelineSegments } from '@state/timeline/audioClips';
 import { createTimingContext, ticksToSeconds } from '@state/timelineTime';
@@ -77,9 +78,7 @@ function isPackedNumericTrack(track: AudioFeatureTrack): track is PackedAudioFea
 function read(track: PreparedSource['track'], frameIndex: number, channel: number, silentValue: number): number {
     if (frameIndex < 0 || frameIndex >= track.frameCount) return silentValue;
     const raw = track.data[frameIndex * Math.max(1, track.channels) + channel] ?? 0;
-    if (track.format === 'uint8') return raw / 255;
-    if (track.format === 'int16') return raw / 32768;
-    return raw;
+    return readFeatureTrackValue(track, raw);
 }
 
 /**

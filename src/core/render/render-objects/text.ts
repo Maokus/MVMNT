@@ -21,6 +21,26 @@ export interface TextOptions extends RenderObjectOptions {
     shadow?: TextShadow | null;
 }
 
+interface MeasuredTextMetrics {
+    width: number;
+    actualBoundingBoxLeft: number | undefined;
+    actualBoundingBoxRight: number | undefined;
+    actualBoundingBoxAscent: number | undefined;
+    actualBoundingBoxDescent: number | undefined;
+}
+
+const TEXT_METRICS_CACHE_LIMIT = 2048;
+const textMetricsCache = new Map<string, MeasuredTextMetrics>();
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('font-loaded', () => textMetricsCache.clear());
+}
+
+function fallbackTextWidth(text: string, font: string, letterSpacing: number): number {
+    const size = Number(font.match(/(\d*\.?\d+)px/)?.[1] ?? 16);
+    return text.length * (size * 0.6 + letterSpacing);
+}
+
 export class Text extends RenderObject {
     text: string;
     font: string;
@@ -34,6 +54,60 @@ export class Text extends RenderObject {
     /** Letter spacing in pixels. Applied via `ctx.letterSpacing` (Chrome 97+, supported in offscreen canvas). */
     letterSpacing: number;
     static __measureCtx?: CanvasRenderingContext2D | null; // offscreen measure context cache
+
+    /** Drop cached measurements after a webfont finishes loading. */
+    static clearMeasurementCache(): void {
+        textMetricsCache.clear();
+    }
+
+    /** Measure one line with the shared canvas context, reusing results across frames. */
+    static measureTextWidth(text: string, font: string, letterSpacing = 0): number {
+        const metrics = Text.#measureMetrics(text, font, 'alphabetic', letterSpacing);
+        return metrics ? metrics.width : fallbackTextWidth(text, font, letterSpacing);
+    }
+
+    static #measureMetrics(
+        text: string,
+        font: string,
+        baseline: TextBaseline,
+        letterSpacing: number
+    ): MeasuredTextMetrics | null {
+        const key = `${font}\u0000${baseline}\u0000${letterSpacing}\u0000${text}`;
+        const cached = textMetricsCache.get(key);
+        if (cached) {
+            // Refresh insertion order so frequently drawn text survives eviction.
+            textMetricsCache.delete(key);
+            textMetricsCache.set(key, cached);
+            return cached;
+        }
+
+        const ctx = Text.#getMeasureContext();
+        if (!ctx) return null;
+
+        const prevFont = ctx.font;
+        const prevBaseline = ctx.textBaseline;
+        ctx.font = font;
+        ctx.textBaseline = baseline;
+        if (letterSpacing !== 0) (ctx as any).letterSpacing = letterSpacing + 'px';
+        const metrics = ctx.measureText(text);
+        if (letterSpacing !== 0) (ctx as any).letterSpacing = '0px';
+        ctx.textBaseline = prevBaseline;
+        ctx.font = prevFont;
+
+        const measured: MeasuredTextMetrics = {
+            width: metrics.width || 0,
+            actualBoundingBoxLeft: metrics.actualBoundingBoxLeft,
+            actualBoundingBoxRight: metrics.actualBoundingBoxRight,
+            actualBoundingBoxAscent: metrics.actualBoundingBoxAscent,
+            actualBoundingBoxDescent: metrics.actualBoundingBoxDescent,
+        };
+        if (textMetricsCache.size >= TEXT_METRICS_CACHE_LIMIT) {
+            const oldest = textMetricsCache.keys().next().value;
+            if (oldest !== undefined) textMetricsCache.delete(oldest);
+        }
+        textMetricsCache.set(key, measured);
+        return measured;
+    }
 
     constructor(x: number, y: number, text: string, font = '16px Arial', options: TextOptions = {}) {
         const maxPosition = 1_000_000;
@@ -136,8 +210,8 @@ export class Text extends RenderObject {
             );
             return { x: 0, y: 0, width: 0, height: 0 };
         }
-        const ctx = Text.#getMeasureContext();
-        if (!ctx) {
+        const metrics = Text.#measureMetrics(this.text, this.font, this.baseline, this.letterSpacing);
+        if (!metrics) {
             const fallbackWidth = this.text.length * fontSize * 0.6;
             const fallbackHeight = fontSize * 1.3;
             // Compute local rect in object space, then transform
@@ -161,17 +235,6 @@ export class Text extends RenderObject {
             }
             return this._computeTransformedRectBounds(lx, ly, lw, lh);
         }
-        const prevFont = ctx.font;
-        const prevBaseline = ctx.textBaseline;
-        ctx.font = this.font;
-        // TextMetrics' actual bounding box values are relative to the active
-        // baseline. Measure using the same baseline used by fillText/strokeText.
-        ctx.textBaseline = this.baseline;
-        if (this.letterSpacing !== 0) (ctx as any).letterSpacing = this.letterSpacing + 'px';
-        const metrics = ctx.measureText(this.text);
-        if (this.letterSpacing !== 0) (ctx as any).letterSpacing = '0px';
-        ctx.textBaseline = prevBaseline;
-        ctx.font = prevFont;
         let width = metrics.width || 0;
         let ascent = metrics.actualBoundingBoxAscent ?? fontSize * 0.8;
         let descent = metrics.actualBoundingBoxDescent ?? fontSize * 0.2;
@@ -191,6 +254,8 @@ export class Text extends RenderObject {
         // the actual box whenever the canvas provides it. Some canvas mocks
         // expose these properties as zero, hence the advance-width fallback.
         const hasHorizontalInkBounds =
+            typeof actualLeft === 'number' &&
+            typeof actualRight === 'number' &&
             Number.isFinite(actualLeft) &&
             Number.isFinite(actualRight) &&
             (actualLeft > 0 || actualRight > 0 || width === 0);

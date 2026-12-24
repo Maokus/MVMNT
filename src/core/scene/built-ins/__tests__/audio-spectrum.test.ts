@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AudioSpectrumElement } from '@core/scene/built-ins/audio-displays/audio-spectrum';
+import { AudioSpectrumElement, SpectrumBarBatch } from '@core/scene/built-ins/audio-displays/audio-spectrum';
 import { Rectangle, Text } from '@core/render/render-objects';
 import * as builtInDefinition from '@core/scene/built-ins/define-built-in';
 
@@ -77,15 +77,16 @@ describe('audio-spectrum element', () => {
         });
 
         const [container] = element.buildRenderObjects({}, 1);
-        const children = (container as any).children as Array<Rectangle | Text>;
+        const children = (container as any).children as Array<Rectangle | SpectrumBarBatch | Text>;
         const rectangles = children.filter((child) => child instanceof Rectangle);
+        const bars = children.filter((child) => child instanceof SpectrumBarBatch);
 
-        expect(rectangles).toHaveLength(3); // background + 2 bars
-        const [background, ...bars] = rectangles;
-        expect(background.width).toBeCloseTo(200);
-        expect(background.height).toBeCloseTo(100);
-        expect(bars).toHaveLength(2);
-        expect(bars.every((bar) => bar.height >= 0 && bar.height <= 100)).toBe(true);
+        expect(rectangles).toHaveLength(1); // background
+        expect(rectangles[0].width).toBeCloseTo(200);
+        expect(rectangles[0].height).toBeCloseTo(100);
+        expect(bars).toHaveLength(1);
+        expect(bars[0].values).toHaveLength(2);
+        expect(bars[0].values.every((value) => value >= 0 && value <= 1)).toBe(true);
     });
 
     it('samples the SDK 2 spectrogram feature at the render time', () => {

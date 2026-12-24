@@ -19,7 +19,10 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function installHost(getFeatureData: (...args: any[]) => any = () => null) {
+function installHost(
+    getFeatureData: (...args: any[]) => any = () => null,
+    getFeatureDataRange: (...args: any[]) => any[] = () => []
+) {
     const state = {
         timeline: { id: 'timeline', name: 'Timeline', currentTick: 0, globalBpm: 120, beatsPerBar: 4 },
         tracks: {},
@@ -34,12 +37,73 @@ function installHost(getFeatureData: (...args: any[]) => any = () => null) {
         selectTracksByIds: () => [],
         selectMidiTracks: () => [],
         getFeatureData,
-        getFeatureDataRange: () => [],
+        getFeatureDataRange,
     }).services;
     return host;
 }
 
 describe('SDK v2 runtime', () => {
+    it('preserves wide channel values for point and range reads', async () => {
+        const values = Array.from({ length: 9 }, (_, index) => index);
+        const channels = values.map((value) => [value]);
+        const flat = { values, metadata: { frame: { channels: 9, channelValues: [] } } };
+        const nested = {
+            values: channels.flat(),
+            metadata: { frame: { channels: 9, channelValues: channels, sampleRate: 48000 } },
+        };
+        const definition = definePluginElement({
+            type: 'wide-feature-test',
+            metadata: { name: 'Wide feature test' },
+            schema: { tabs: [] },
+            render({ context }) {
+                const audio = context.audio!;
+                const point = audio.sampleFeature({ trackId: 'track', feature: 'spectrogram', timeSeconds: 1 });
+                expect(point).toMatchObject({ ok: true, value: { value: values, channelValues: channels } });
+                if (point.ok) {
+                    expect(Object.isFrozen(point.value.channelValues)).toBe(true);
+                    expect(Object.isFrozen(point.value.channelValues?.[0])).toBe(true);
+                }
+                const range = audio.sampleFeatureRange({
+                    trackId: 'track',
+                    feature: 'spectrogram',
+                    startSeconds: 0,
+                    endSeconds: 1,
+                    stepSeconds: 1,
+                });
+                expect(range).toMatchObject({
+                    ok: true,
+                    value: [
+                        { timeSeconds: 0, channelValues: channels },
+                        { timeSeconds: 1, channelValues: channels, sampleRate: 48000 },
+                    ],
+                });
+                checked = true;
+                return [];
+            },
+        });
+        let checked = false;
+        const scope = createPluginDefinitionScope(definition, {
+            pluginId: 'test.plugin',
+            services: installHost(
+                () => flat,
+                () => [
+                    { time: 0, result: flat },
+                    { time: 1, result: nested },
+                ]
+            ),
+            capabilities: { required: [PLUGIN_CAPABILITIES.audioFeaturesRead] },
+            synchronousInitialization: true,
+            loadAsset: async () => 'blob:test',
+            report: vi.fn(),
+        });
+        try {
+            scope.createRegistration({ kind: 'plugin', pluginId: 'test.plugin' }).create().buildRenderObjects({}, 1);
+            expect(checked).toBe(true);
+        } finally {
+            await scope.dispose();
+        }
+    });
+
     it('retains distinct instance state across arbitrary renders and disposes it once', async () => {
         const createdStates: Array<{ readonly id: string }> = [];
         const renderedStates: Array<{ readonly id: string }> = [];

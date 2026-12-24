@@ -7,7 +7,7 @@ import { deriveElementOrder, groupSceneNodes } from '@state/scene-graph';
 import { useSceneEditorStore } from '@state/sceneEditorStore';
 import { SceneElementRegistry, type SceneElementRegistration } from '@core/scene/registry';
 import { BoundSceneElement } from '@core/scene/runtime/bound-scene-element';
-import { Rectangle, Text } from '@core/render/render-objects';
+import { PerspectiveElementRoot, Rectangle, Text } from '@core/render/render-objects';
 
 class PluginRuntimeElement extends BoundSceneElement {
     static override getConfigSchema() {
@@ -116,6 +116,28 @@ describe('SceneRuntimeAdapter', () => {
         adapter.invalidateResolvedFrame();
 
         expect(adapter.resolveFrame(config, 0)).not.toBe(first);
+    });
+
+    it('reprojects a paused perspective element after an in-place viewport resize', () => {
+        store.getState().addElement({
+            id: 'shape',
+            type: 'basicShapes',
+            bindings: {
+                warpEnabled: { type: 'constant', value: true },
+                perspectiveRotationY: { type: 'constant', value: 30 },
+            },
+        });
+        const viewport = { width: 1920, height: 1080 };
+        const config = { canvas: viewport, viewport };
+        const cornersAt = (time: number) =>
+            (
+                adapter.resolveFrame(config, time).byElementId.get('shape')?.geometryPayload as PerspectiveElementRoot
+            ).getProjectedCorners();
+        const initial = cornersAt(1);
+        viewport.height = 640;
+        const resized = cornersAt(1);
+        expect(resized).not.toEqual(initial);
+        expect(resized).toEqual(cornersAt(2));
     });
 
     it('rebuilds text geometry when a font finishes loading', () => {

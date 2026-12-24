@@ -6,13 +6,13 @@ import { useSceneEditorStore } from '@state/sceneEditorStore';
 import { useSceneMetadataStore } from '@state/sceneMetadataStore';
 import { SaveSceneModal } from '@workspace/modals/SaveSceneModal';
 import { Button } from '@workspace/components/Button';
-import { LocalSaveService } from '@persistence/local-save-service';
 import { LocalFileStore } from '@persistence/local-file-store';
 import { useDirtyTracking } from '@hooks/useDirtyTracking';
 import { useTemplateStatusStore } from '@state/templateStatusStore';
 import { useTimelineStore } from '@state/timelineStore';
 import { ProjectTimeTracker, flushProjectTime, suspendProjectTime } from '@state/projectTimeTracker';
 import { useDocumentRevisionStore } from '@state/documentRevisionStore';
+import { useDesktopRecovery } from './useDesktopRecovery';
 import { matchesShortcut, useGlobalShortcut } from './shortcuts/shortcutRegistry';
 
 interface SceneContextValue {
@@ -60,11 +60,8 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     const [unsavedChangesPrompt, setUnsavedChangesPrompt] = useState<{ message: string } | null>(null);
     const unsavedDecisionResolver = useRef<((decision: 'save' | 'discard' | 'cancel') => void) | null>(null);
 
-    const { isDirty, dirtyRevision, captureSaveRevision, markClean, markCleanIfRevision, markDirty } =
-        useDirtyTracking();
-    const recoveryState = useRef({ saving: false, queued: false, savedRevision: -1 });
-    const latestDirtyRevision = useRef(dirtyRevision);
-    latestDirtyRevision.current = dirtyRevision;
+    const { isDirty, captureSaveRevision, markClean, markCleanIfRevision, markDirty } = useDirtyTracking();
+    useDesktopRecovery(isDirty, sceneName);
 
     useEffect(() => {
         try {
@@ -293,40 +290,6 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
                 .catch(() => desktop.lifecycle.completeCloseRequest('error'));
         });
     }, [menuBarActions]);
-
-    useEffect(() => {
-        if (!window.mvmntDesktop || !isDirty) return;
-        localStorage.setItem('mvmnt.desktop.recovery-state', 'dirty');
-        let disposed = false;
-        const saveRecovery = async () => {
-            const state = recoveryState.current;
-            flushProjectTime();
-            const revision = useDocumentRevisionStore.getState().captureRevision();
-            if (state.savedRevision === revision) return;
-            if (state.saving) {
-                state.queued = true;
-                return;
-            }
-            state.saving = true;
-            try {
-                const result = await LocalSaveService.saveCurrentFile(sceneName);
-                if (result.ok) state.savedRevision = revision;
-            } finally {
-                state.saving = false;
-                if ((state.queued || state.savedRevision !== latestDirtyRevision.current) && !disposed) {
-                    state.queued = false;
-                    window.setTimeout(() => void saveRecovery(), 0);
-                }
-            }
-        };
-        const initial = window.setTimeout(() => void saveRecovery(), 5_000);
-        const recurring = window.setInterval(() => void saveRecovery(), 30_000);
-        return () => {
-            disposed = true;
-            window.clearTimeout(initial);
-            window.clearInterval(recurring);
-        };
-    }, [dirtyRevision, isDirty, sceneName]);
 
     // -------------------------------------------------------------------------
     // Warn before leaving with unsaved changes

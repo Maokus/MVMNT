@@ -13,12 +13,13 @@ const mocks = vi.hoisted(() => ({
     canvasRef: { current: null as HTMLCanvasElement | null },
     visualizer: null as any,
     selectedNodeIds: [] as string[],
+    stageHeight: 1080,
 }));
 
 vi.mock('@context/VisualizerContext', () => ({
     useVisualizer: () => ({
         canvasRef: mocks.canvasRef,
-        exportSettings: { width: 1920, height: 1080 },
+        exportSettings: { width: 1920, height: mocks.stageHeight },
         visualizer: mocks.visualizer,
     }),
 }));
@@ -62,6 +63,7 @@ describe('PreviewPanel element creation shortcut', () => {
         mocks.selectElement.mockReset();
         mocks.visualizer = null;
         mocks.selectedNodeIds = [];
+        mocks.stageHeight = 1080;
         useWorkspacePanelsStore.getState().reset();
         globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
         useTimelineStore.setState((state) => ({
@@ -73,6 +75,22 @@ describe('PreviewPanel element creation shortcut', () => {
         cleanup();
         resetGlobalShortcutsForTest();
         vi.useRealTimers();
+    });
+
+    it('updates the logical viewport after a height-only scene resize', () => {
+        const resize = vi.fn();
+        mocks.visualizer = {
+            canvas: { dataset: { stageWidth: '1920', stageHeight: '1080' } },
+            resize,
+            setPreviewScale: vi.fn(),
+        };
+        const { rerender } = render(<PreviewPanel />);
+        expect(resize).not.toHaveBeenCalled();
+
+        mocks.stageHeight = 1200;
+        rerender(<PreviewPanel />);
+
+        expect(resize).toHaveBeenCalledWith(1920, 1200);
     });
 
     it('opens Shift+A only while the preview is the active editor and creates the chosen element', () => {

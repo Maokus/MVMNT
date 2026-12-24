@@ -14,6 +14,7 @@ const sceneActions = vi.hoisted(() => ({
 
 vi.mock('@context/SceneSelectionContext', () => ({
     useSceneSelection: () => sceneActions,
+    useSceneTreeActions: () => sceneActions,
 }));
 
 describe('SceneNodeTree keyboard navigation', () => {

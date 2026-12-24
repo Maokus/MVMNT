@@ -34,6 +34,7 @@ import { useVisualAssetRegistryStore } from '@state/visualAssetRegistryStore';
 import { isFeatureEnabled } from '@utils/featureFlags';
 import { PERSPECTIVE_WARP_BINDING_DEFAULTS } from '@core/scene/perspective-bindings';
 import { calculateElementBounds } from './element-bounds';
+import { freezeRenderObjectTree } from './render-object-freeze';
 import { ManagedElementResources } from './managed-element-resources';
 import {
     getRuntimePropertyDescriptors,
@@ -78,6 +79,19 @@ export class BoundSceneElement implements SceneElementInstance {
     // Cache for computed scene element bounds (per target time bucket and mode)
     private _boundsCache: Map<string, { x: number; y: number; width: number; height: number }> = new Map();
     private _boundsDirty: boolean = true;
+    private _staticContentCache: {
+        childRenderObjects: RenderObject[];
+        layoutBounds: { x: number; y: number; width: number; height: number };
+        visualBounds: { x: number; y: number; width: number; height: number };
+        usePerspective: boolean;
+        perspectiveProjection: PerspectiveCameraProjection | null;
+        perspectivePivotLinked: boolean;
+        skewX: number;
+        skewY: number;
+        visible: boolean;
+        contentAnchorX: number;
+        contentAnchorY: number;
+    } | null = null;
 
     private _macroUnsubscribe?: () => void;
     private _renderContext: PropertyBindingContext | null = null;
@@ -584,6 +598,10 @@ export class BoundSceneElement implements SceneElementInstance {
      * Child classes should override _buildRenderObjects instead
      */
     buildRenderObjects(config: any, targetTime: number): RenderObject[] {
+        if (this._staticContentCache) {
+            return [this._materializeStaticContent(config)];
+        }
+
         // Set render context and invalidate keyframe caches BEFORE any property reads
         // so that time-dependent bindings evaluate at the correct targetTime.
         this._renderContext = { targetTime, sceneConfig: config };
@@ -634,24 +652,49 @@ export class BoundSceneElement implements SceneElementInstance {
         const layoutBounds = this._getCachedSceneElementBounds(childRenderObjects, targetTime, 'layout');
         const visualBounds = this._getCachedSceneElementBounds(childRenderObjects, targetTime, 'visual');
 
+        const usePerspective =
+            isFeatureEnabled('elementPerspectiveWarp') && this.getProperty<boolean>('warpEnabled') === true;
+        const perspectiveProjection = usePerspective ? this.perspectiveProjection : null;
+        const perspectivePivotLinked = usePerspective ? this.getProperty<boolean>('perspectivePivotLinked') : false;
+        const contentAnchorXProp = this.getProperty<number>('contentAnchorX');
+        const contentAnchorYProp = this.getProperty<number>('contentAnchorY');
+        const contentAnchorX = Number.isFinite(contentAnchorXProp) ? contentAnchorXProp : 0.5;
+        const contentAnchorY = Number.isFinite(contentAnchorYProp) ? contentAnchorYProp : 0.5;
+        const elementSkewX = this.elementSkewX;
+        const elementSkewY = this.elementSkewY;
+        const visible = this.visible;
+
+        // Clear render context after all property reads are complete
+        this._renderContext = null;
+
+        if (this.canCacheStaticContent) {
+            this._staticContentCache = {
+                childRenderObjects: childRenderObjects.map((child) => freezeRenderObjectTree(child)),
+                layoutBounds: { ...layoutBounds },
+                visualBounds: { ...visualBounds },
+                usePerspective,
+                perspectiveProjection: perspectiveProjection ? { ...perspectiveProjection } : null,
+                perspectivePivotLinked,
+                skewX: elementSkewX,
+                skewY: elementSkewY,
+                visible,
+                contentAnchorX,
+                contentAnchorY,
+            };
+            return [this._materializeStaticContent(config)];
+        }
+
         // Create an empty render object that will contain all child objects.
         // setOriginFraction stores the anchor fractions lazily; EmptyRenderObject resolves
         // them to pixel originX/Y from baseBounds at render/bounds time.
-        const usePerspective =
-            isFeatureEnabled('elementPerspectiveWarp') && this.getProperty<boolean>('warpEnabled') === true;
         const containerObject = usePerspective
             ? new PerspectiveElementRoot(this.id, { ...IDENTITY_PERSPECTIVE_WARP }, 0, 0, 1, 1, 1)
             : new EmptyRenderObject(0, 0, 1, 1, 1);
-        containerObject.setSkew(this.elementSkewX, this.elementSkewY).setVisible(this.visible);
+        containerObject.setSkew(elementSkewX, elementSkewY).setVisible(visible);
         // The content anchor chooses which normalized point of the element's
         // layout bounds occupies its local origin. Node pivots remain a
         // separate, pixel-based transform concern.
-        const contentAnchorX = this.getProperty<number>('contentAnchorX');
-        const contentAnchorY = this.getProperty<number>('contentAnchorY');
-        containerObject.setOriginFraction(
-            Number.isFinite(contentAnchorX) ? contentAnchorX : 0.5,
-            Number.isFinite(contentAnchorY) ? contentAnchorY : 0.5
-        );
+        containerObject.setOriginFraction(contentAnchorX, contentAnchorY);
 
         // Add all child render objects to the container
         for (const childObj of childRenderObjects) {
@@ -666,14 +709,14 @@ export class BoundSceneElement implements SceneElementInstance {
         (containerObject as any).baseBounds = { ...layoutBounds };
         if (containerObject instanceof PerspectiveElementRoot) {
             containerObject.visualBounds = { ...visualBounds };
-            const viewport = config?.canvas;
+            const viewport = config?.viewport ?? config?.canvas;
             containerObject.configureCamera(
-                this.perspectiveProjection,
+                perspectiveProjection!,
                 {
                     width: viewport?.width ?? layoutBounds.width,
                     height: viewport?.height ?? layoutBounds.height,
                 },
-                this.getProperty<boolean>('perspectivePivotLinked')
+                perspectivePivotLinked
             );
         }
         (containerObject as any).elementTransform = {
@@ -682,21 +725,59 @@ export class BoundSceneElement implements SceneElementInstance {
             scaleX: 1,
             scaleY: 1,
             rotation: 0,
-            skewX: this.elementSkewX,
-            skewY: this.elementSkewY,
+            skewX: elementSkewX,
+            skewY: elementSkewY,
         };
 
-        // Clear render context after all property reads are complete
-        this._renderContext = null;
-
         // Add anchor point visualization if enabled
-        if (config.showAnchorPoints) {
-            const anchorX = Number.isFinite(contentAnchorX) ? contentAnchorX : 0.5;
-            const anchorY = Number.isFinite(contentAnchorY) ? contentAnchorY : 0.5;
-            containerObject.setAnchorVisualizationData(layoutBounds, visualBounds, anchorX, anchorY);
+        if (config?.showAnchorPoints) {
+            containerObject.setAnchorVisualizationData(layoutBounds, visualBounds, contentAnchorX, contentAnchorY);
         }
-
         return [containerObject];
+    }
+
+    private _materializeStaticContent(config: any): RenderObject {
+        const cache = this._staticContentCache!;
+        const usePerspective = cache.usePerspective;
+        const containerObject = usePerspective
+            ? new PerspectiveElementRoot(this.id, { ...IDENTITY_PERSPECTIVE_WARP }, 0, 0, 1, 1, 1)
+            : new EmptyRenderObject(0, 0, 1, 1, 1);
+        containerObject.setSkew(cache.skewX, cache.skewY).setVisible(cache.visible);
+        containerObject.setOriginFraction(cache.contentAnchorX, cache.contentAnchorY);
+        for (const childObj of cache.childRenderObjects) {
+            if (childObj) (containerObject as any).addChild(childObj);
+        }
+        (containerObject as any).baseBounds = { ...cache.layoutBounds };
+        if (containerObject instanceof PerspectiveElementRoot && cache.perspectiveProjection) {
+            containerObject.visualBounds = { ...cache.visualBounds };
+            const viewport = config?.viewport ?? config?.canvas;
+            containerObject.configureCamera(
+                cache.perspectiveProjection,
+                {
+                    width: viewport?.width ?? cache.layoutBounds.width,
+                    height: viewport?.height ?? cache.layoutBounds.height,
+                },
+                cache.perspectivePivotLinked
+            );
+        }
+        (containerObject as any).elementTransform = {
+            offsetX: 0,
+            offsetY: 0,
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+            skewX: cache.skewX,
+            skewY: cache.skewY,
+        };
+        if (config?.showAnchorPoints) {
+            containerObject.setAnchorVisualizationData(
+                { ...cache.layoutBounds },
+                { ...cache.visualBounds },
+                cache.contentAnchorX,
+                cache.contentAnchorY
+            );
+        }
+        return containerObject;
     }
 
     /**
@@ -1090,10 +1171,19 @@ export class BoundSceneElement implements SceneElementInstance {
         return this;
     }
 
+    protected get canCacheStaticContent(): boolean {
+        return false;
+    }
+
+    protected get hasKeyframeBindings(): boolean {
+        return this._keyframeBoundKeys.size > 0;
+    }
+
     /** Invalidate the scene element bounds cache */
     protected _invalidateBoundsCache(): void {
         this._boundsDirty = true;
         this._boundsCache.clear();
+        this._staticContentCache = null;
     }
 
     /**

@@ -6,6 +6,7 @@ import type { AudioFeatureCache } from '@audio/features/audioFeatureTypes';
 import { parseScenePackage } from '@persistence/scene-package';
 import { buildFeatureTrackKey, DEFAULT_ANALYSIS_PROFILE_ID } from '@audio/features/featureTrackIdentity';
 import { deserializeAudioFeatureCache, serializeAudioFeatureCache } from '@audio/features/audioFeatureAnalysis';
+import { readFeatureTrackValue } from '@audio/features/featureValueCodec';
 import { unzipSync, zipSync } from 'fflate';
 import {
     getAnalysisIntentSnapshot,
@@ -148,7 +149,7 @@ describe('audio feature cache persistence', () => {
         const cache = createFeatureCache(trackId);
         useTimelineStore.getState().ingestAudioFeatureCache(trackId, cache);
         const serialized = serializeAudioFeatureCache(cache);
-        expect(serialized.version).toBe(5);
+        expect(serialized.version).toBe(6);
         expect(
             serialized.featureTracks[buildFeatureTrackKey('spectrogram', DEFAULT_ANALYSIS_PROFILE_ID)]?.artifactId
         ).toContain('calculator:mvmnt.spectrogram');
@@ -201,7 +202,7 @@ describe('audio feature cache persistence', () => {
         expect(restored.featureTracks[key].channelLayout?.aliases).toEqual(['Mid', 'Side']);
 
         const upgraded: any = serializeAudioFeatureCache(restored);
-        expect(upgraded.version).toBe(5);
+        expect(upgraded.version).toBe(6);
         expect(upgraded.channelAliases).toBeUndefined();
         expect(upgraded.featureTracks[key].channelAliases).toBeUndefined();
     });
@@ -219,7 +220,7 @@ describe('audio feature cache persistence', () => {
             analysisProfileId: customProfileId,
             data: Float32Array.from(
                 { length: defaultTrack.frameCount * defaultTrack.channels },
-                (_, index) => index + 11
+                (_, index) => -80 + index * 4
             ),
         };
         cache.analysisProfiles = {
@@ -264,10 +265,18 @@ describe('audio feature cache persistence', () => {
         expect(imported.ok).toBe(true);
         const restored = useTimelineStore.getState().audioFeatureCaches[trackId];
         expect(restored?.analysisProfiles?.[customProfileId]).toMatchObject({ windowSize: 4096, hopSize: 256 });
-        expect(restored?.featureTracks[customKey]).toMatchObject({ analysisProfileId: customProfileId });
-        expect(Array.from(restored?.featureTracks[customKey]?.data as Float32Array).slice(0, 4)).toEqual([
-            11, 12, 13, 14,
-        ]);
+        expect(restored?.featureTracks[customKey]).toMatchObject({
+            analysisProfileId: customProfileId,
+            format: 'uint8',
+        });
+        const customTrack = restored?.featureTracks[customKey]!;
+        const values = Array.from(customTrack.data as Uint8Array)
+            .slice(0, 4)
+            .map((value) => readFeatureTrackValue(customTrack, value));
+        expect(values[0]).toBeCloseTo(-80, 0);
+        expect(values[1]).toBeCloseTo(-76, 0);
+        expect(values[2]).toBeCloseTo(-72, 0);
+        expect(values[3]).toBeCloseTo(-68, 0);
         expect(restored?.featureTracks[defaultKey]).toBeDefined();
     });
 
@@ -347,7 +356,7 @@ describe('audio feature cache persistence', () => {
             new TextDecoder().decode(featurePayloads?.get('feature_caches.json'))
         ) as any;
         const metadataTrack = Object.values(featureMetadata.featureTracks)[0] as any;
-        expect(featureMetadata.version).toBe(5);
+        expect(featureMetadata.version).toBe(6);
         expect(metadataTrack.payloadByteLength).toBeGreaterThan(0);
         expect(metadataTrack.artifactId).toContain('calculator:mvmnt.spectrogram');
         const featureBinaryKeys = featurePayloads

@@ -54,24 +54,14 @@ function getClipRawSampleRate(state: TimelineState, trackId: string): number | n
     return rates.every((rate) => rate === rates[0]) ? rates[0] : CLIP_RAW_FALLBACK_SAMPLE_RATE;
 }
 
-function readBufferSample(buffer: AudioBuffer, position: number, channel: 'mono' | 'left' | 'right' | number): number {
-    const index = Math.max(0, Math.min(buffer.length - 1, position));
+function readChannelSample(data: Float32Array, position: number): number {
+    const index = Math.max(0, Math.min(data.length - 1, position));
     const left = Math.floor(index);
-    const right = Math.min(buffer.length - 1, left + 1);
+    const right = Math.min(data.length - 1, left + 1);
     const fraction = index - left;
-    const readChannel = (channelIndex: number) => {
-        const data = buffer.getChannelData(Math.max(0, Math.min(buffer.numberOfChannels - 1, channelIndex)));
-        const a = data[left] ?? 0;
-        const b = data[right] ?? 0;
-        return a + (b - a) * fraction;
-    };
-    if (channel === 'mono') {
-        let sum = 0;
-        for (let i = 0; i < buffer.numberOfChannels; i += 1) sum += readChannel(i);
-        return sum / Math.max(1, buffer.numberOfChannels);
-    }
-    const channelIndex = channel === 'left' ? 0 : channel === 'right' ? 1 : channel;
-    return readChannel(channelIndex);
+    const a = data[left] ?? 0;
+    const b = data[right] ?? 0;
+    return a + (b - a) * fraction;
 }
 
 function getClipRawSamples(
@@ -90,9 +80,17 @@ function getClipRawSamples(
     const timing = createTimingContext(state.timeline);
     const segments = getAudioClipSegmentsInSeconds(state, trackId, startSec, endSec, timing);
     const result = new Float32Array(count);
+    const mono = channel === 'mono';
+    const requestedChannel =
+        channel === 'left' ? 0 : channel === 'right' ? 1 : typeof channel === 'number' ? channel : 0;
     for (const segment of segments) {
         const buffer = state.audioCache[segment.sourceId]?.audioBuffer;
         if (!buffer) continue;
+        // fetch channel data once per segment instead of once per sample.
+        const channelData = mono
+            ? Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index))
+            : [buffer.getChannelData(Math.max(0, Math.min(buffer.numberOfChannels - 1, Math.floor(requestedChannel))))];
+        if (!channelData.length) continue;
         const overlapStart = Math.max(startSec, segment.startSeconds);
         const overlapEnd = Math.min(endSec, segment.endSeconds);
         const placementSeconds = ticksToSeconds(timing, segment.clip.offsetTicks);
@@ -103,7 +101,16 @@ function getClipRawSamples(
             const timelineSeconds = startSec + i / sampleRate;
             const sourceSeconds = timelineSeconds - placementSeconds;
             if (sourceSeconds < segment.sourceStartSeconds || sourceSeconds >= segment.sourceEndSeconds) continue;
-            result[i] = readBufferSample(buffer, sourceSeconds * buffer.sampleRate, channel);
+            const position = sourceSeconds * buffer.sampleRate;
+            if (mono) {
+                let sum = 0;
+                for (let index = 0; index < channelData.length; index += 1) {
+                    sum += readChannelSample(channelData[index], position);
+                }
+                result[i] = sum / Math.max(1, channelData.length);
+            } else {
+                result[i] = readChannelSample(channelData[0], position);
+            }
         }
     }
     return result;
@@ -117,6 +124,10 @@ function getClipRmsInWindow(
 ): Float32Array | null {
     const track = state.tracks[trackId] as AudioTrack | undefined;
     if (!track || !isModernAudioClipTrack(track)) return null;
+    const sampleRate = getClipRawSampleRate(state, trackId);
+    if (!sampleRate) return null;
+    const count = Math.ceil((endSec - startSec) * sampleRate);
+    if (count <= 0) return null;
     const timing = createTimingContext(state.timeline);
     const segments = getAudioClipSegmentsInSeconds(state, trackId, startSec, endSec, timing);
     const channels = Math.max(
@@ -125,11 +136,25 @@ function getClipRmsInWindow(
     );
     const result = new Float32Array(channels);
     for (let channel = 0; channel < channels; channel += 1) {
-        const samples = getClipRawSamples(state, trackId, startSec, endSec, channel);
-        if (!samples) return null;
         let sumSquares = 0;
-        for (const sample of samples) sumSquares += sample * sample;
-        result[channel] = Math.sqrt(sumSquares / Math.max(1, samples.length));
+        for (const segment of segments) {
+            const buffer = state.audioCache[segment.sourceId]?.audioBuffer;
+            if (!buffer) continue;
+            const data = buffer.getChannelData(Math.max(0, Math.min(buffer.numberOfChannels - 1, channel)));
+            const overlapStart = Math.max(startSec, segment.startSeconds);
+            const overlapEnd = Math.min(endSec, segment.endSeconds);
+            const placementSeconds = ticksToSeconds(timing, segment.clip.offsetTicks);
+            const first = Math.max(0, Math.floor((overlapStart - startSec) * sampleRate));
+            const last = Math.min(count, Math.ceil((overlapEnd - startSec) * sampleRate));
+            for (let i = first; i < last; i += 1) {
+                const timelineSeconds = startSec + i / sampleRate;
+                const sourceSeconds = timelineSeconds - placementSeconds;
+                if (sourceSeconds < segment.sourceStartSeconds || sourceSeconds >= segment.sourceEndSeconds) continue;
+                const value = readChannelSample(data, sourceSeconds * buffer.sampleRate);
+                sumSquares += value * value;
+            }
+        }
+        result[channel] = Math.sqrt(sumSquares / Math.max(1, count));
     }
     return result;
 }

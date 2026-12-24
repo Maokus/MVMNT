@@ -459,25 +459,16 @@ function prepareAudioFeatureCaches(
         const values = (data as any).values as number[] | Float32Array | Uint8Array | Int16Array | undefined;
         if (type === 'uint8') {
             if (Array.isArray(values)) return Uint8Array.from(values);
-            if (ArrayBuffer.isView(values)) {
-                const view = values as ArrayBufferView;
-                return new Uint8Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength));
-            }
+            if (ArrayBuffer.isView(values)) return values as Uint8Array;
             return new Uint8Array();
         }
         if (type === 'int16') {
             if (Array.isArray(values)) return Int16Array.from(values);
-            if (ArrayBuffer.isView(values)) {
-                const view = values as ArrayBufferView;
-                return new Int16Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength));
-            }
+            if (ArrayBuffer.isView(values)) return values as Int16Array;
             return new Int16Array();
         }
         if (Array.isArray(values)) return Float32Array.from(values);
-        if (ArrayBuffer.isView(values)) {
-            const view = values as ArrayBufferView;
-            return new Float32Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength));
-        }
+        if (ArrayBuffer.isView(values)) return values as Float32Array;
         return new Float32Array();
     };
 

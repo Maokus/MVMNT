@@ -106,6 +106,28 @@ describe('resolved scene frame', () => {
         expect(render).toHaveBeenCalledTimes(1);
     });
 
+    // DANGER DANGER DANGER DANGER DANGER
+    it('keeps selectable geometry but skips rendering when inherited opacity is zero', () => {
+        const graph = createFlatSceneGraph(['shape']);
+        graph.nodesById['element:shape'].localOpacity = 0;
+        const buildRenderObjects = vi.fn(() => [
+            { render: vi.fn(), getVisualBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }) },
+        ]);
+        const frame = resolveSceneFrame({
+            graph,
+            time: 0,
+            runtimeVersion: 1,
+            config: {},
+            getElement: () => ({ visible: true, buildRenderObjects }) as any,
+        });
+
+        expect(buildRenderObjects).toHaveBeenCalledTimes(1);
+        expect(frame.byElementId.get('shape')?.effectiveOpacity).toBe(0);
+        expect(frame.byElementId.get('shape')?.artworkBounds).toEqual({ x: 0, y: 0, width: 10, height: 10 });
+        expect(frame.byElementId.get('shape')?.geometryPayload).toBeDefined();
+        expect(frame.renderObjects).toHaveLength(0);
+    });
+
     it('inherits hidden and locked state through arbitrary ancestors', () => {
         const graph = createFlatSceneGraph(['shape']);
         const root = graph.nodesById[graph.rootId];
@@ -167,6 +189,25 @@ describe('resolved scene frame', () => {
         expect(frame.byNodeId.get('group:outer')?.artworkBounds).toEqual(
             frame.byNodeId.get('element:perspective')?.artworkBounds
         );
+    });
+
+    it('keeps cached perspective opacity stable across frames', () => {
+        const graph = createFlatSceneGraph(['perspective']);
+        graph.nodesById['element:perspective'].localOpacity = 0.5;
+        const payload = new PerspectiveElementRoot('perspective', {
+            topLeft: { x: 0, y: 0 },
+            topRight: { x: 1, y: 0 },
+            bottomRight: { x: 1, y: 1 },
+            bottomLeft: { x: 0, y: 1 },
+        });
+        payload.baseBounds = { x: 0, y: 0, width: 100, height: 50 };
+        payload.visualBounds = { ...payload.baseBounds };
+        const getElement = () => ({ visible: true, buildRenderObjects: () => [payload] }) as any;
+
+        for (const time of [0, 1, 2]) {
+            resolveSceneFrame({ graph, time, runtimeVersion: 1, config: {}, getElement });
+            expect(payload.opacity).toBeCloseTo(0.5);
+        }
     });
 
     it('recomputes perspective camera geometry after applying node transforms', () => {

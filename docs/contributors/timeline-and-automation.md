@@ -76,3 +76,10 @@ Automation SVG rows and curve editors mount near the vertical viewport, retainin
 placeholders outside it. Pointer interactions and focused controls stay mounted until they finish.
 Header keyframe summaries are indexed per channel edit. Horizontal rendering uses sorted keyframe
 bounds, and playhead highlighting subscribes to the highlighted keyframe rather than every tick.
+Automation row objects and channel arrays stay stable across keyframe edits, so only the edited
+row re-renders. The scene tree uses stable selection booleans and a dedicated actions context to
+avoid re-rendering every visible row when selection changes. It also renders a fixed-height
+virtualized slice of the expanded hierarchy, so expanding a project with hundreds of elements does
+not mount every row at once. Locked nodes remain unselectable and blocked from structural commands.
+Timeline ruler ticks and lane content stay mounted while a separate playhead subscriber follows
+playback.

@@ -8,6 +8,7 @@ import type {
     ChannelLayoutMeta,
 } from './audioFeatureTypes';
 import { parseFeatureTrackKey, resolveFeatureTrackFromCache } from './featureTrackIdentity';
+import { readFeatureTrackValue } from './featureValueCodec';
 import { normalizeHopTicks, quantizeHopTicks } from './hopQuantization';
 import {
     getAudioClipsForTrack,
@@ -21,6 +22,8 @@ import type { TempoMapEntry } from '@state/timelineTypes';
 type NumericArray = Float32Array | Uint8Array | Int16Array;
 
 const DEFAULT_INTERPOLATION: TempoInterpolationProfile = 'linear';
+//
+const MAX_MATERIALIZED_CHANNELS = 8;
 
 export type TempoInterpolationProfile = 'hold' | 'linear' | 'spline';
 
@@ -373,25 +376,13 @@ function buildChannelMetadata(track: AudioFeatureTrack, cache: AudioFeatureCache
     };
 }
 
-function readNumericFrame(
-    track: AudioFeatureTrack,
-    index: number,
-    channelIndex: number,
-    format: Exclude<AudioFeatureTrackFormat, 'waveform-minmax'>
-): number {
+function readNumericFrame(track: AudioFeatureTrack, index: number, channelIndex: number): number {
     const frame = Math.max(0, Math.min(track.frameCount - 1, index));
     const data = track.data as NumericArray;
     const channels = Math.max(1, track.channels);
     const clampedChannel = Math.max(0, Math.min(channels - 1, channelIndex));
     const offset = frame * channels + clampedChannel;
-    const raw = data[offset] ?? 0;
-    if (format === 'uint8') {
-        return raw / 255;
-    }
-    if (format === 'int16') {
-        return raw / 32768;
-    }
-    return raw;
+    return readFeatureTrackValue(track, data[offset] ?? 0);
 }
 
 function resolveWaveformVectorLength(track: AudioFeatureTrack): number {
@@ -494,11 +485,23 @@ function buildFrameVectorInfo(
         return result;
     }
     const channels = Math.max(1, track.channels);
-    const format = track.format as Exclude<AudioFeatureTrackFormat, 'waveform-minmax' | 'waveform-periodic'>;
+    if (options.bandIndex == null && channels > MAX_MATERIALIZED_CHANNELS) {
+        const flatValues = new Array<number>(channels);
+        for (let channel = 0; channel < channels; channel += 1) {
+            flatValues[channel] = readNumericFrame(track, frameIndex, channel);
+        }
+        const result: FrameVectorInfo = {
+            flatValues,
+            channelValues: [],
+            channelSizes: new Array<number>(channels).fill(1),
+        };
+        recordObservedFrameShape(track, options, result);
+        return result;
+    }
     const channelValues: number[][] = [];
     if (options.bandIndex != null) {
         const target = Math.max(0, Math.min(channels - 1, Math.floor(options.bandIndex)));
-        const value = readNumericFrame(track, frameIndex, target, format);
+        const value = readNumericFrame(track, frameIndex, target);
         channelValues.push([value]);
         const result: FrameVectorInfo = {
             flatValues: flattenChannelValues(channelValues),
@@ -509,7 +512,7 @@ function buildFrameVectorInfo(
         return result;
     }
     for (let channel = 0; channel < channels; channel += 1) {
-        channelValues.push([readNumericFrame(track, frameIndex, channel, format)]);
+        channelValues.push([readNumericFrame(track, frameIndex, channel)]);
     }
     const result: FrameVectorInfo = {
         flatValues: flattenChannelValues(channelValues),
@@ -561,9 +564,16 @@ function buildSilentVector(track: AudioFeatureTrack, options: TempoAlignedFrameO
     const shape = ensureFrameShape(track, options);
     const channelSizes = cloneChannelSizes(shape.channelSizes);
     const silentValue = resolveSilentFillValue(track);
-    const channelValues = channelSizes.map((size) => new Array(size).fill(silentValue));
     const totalValues = channelSizes.reduce((total, size) => total + size, 0);
     const flatValues = new Array(totalValues).fill(silentValue);
+    if (
+        channelSizes.length > MAX_MATERIALIZED_CHANNELS &&
+        track.format !== 'waveform-minmax' &&
+        track.format !== 'waveform-periodic'
+    ) {
+        return { flatValues, channelValues: [], channelSizes };
+    }
+    const channelValues = channelSizes.map((size) => new Array(size).fill(silentValue));
     const frameLength =
         track.format === 'waveform-periodic'
             ? shape.frameLength != null && Number.isFinite(shape.frameLength)
@@ -725,7 +735,7 @@ function getClipAwareFrame(state: TimelineState, request: TempoAlignedFrameReque
             fractionalIndex,
             hopTicks,
             values: [...silent.flatValues],
-            channels: silent.channelValues.length,
+            channels: Math.max(1, silent.channelSizes.length),
             channelValues: silent.channelValues.map((channel) => [...channel]),
             channelLayout: channelMeta.layout,
             format: featureTrack!.format,
@@ -768,14 +778,14 @@ function getClipAwareFrame(state: TimelineState, request: TempoAlignedFrameReque
             frac
         );
     }
-    const channelValues = splitValuesBySizes(values, baseInfo.channelSizes);
+    const channelValues = baseInfo.channelValues.length ? splitValuesBySizes(values, baseInfo.channelSizes) : [];
     return {
         sample: {
             frameIndex: Math.max(0, Math.min(featureTrack.frameCount - 1, baseIndex)),
             fractionalIndex: frameFloat,
             hopTicks,
             values,
-            channels: channelValues.length,
+            channels: Math.max(1, baseInfo.channelSizes.length),
             channelValues,
             channelLayout: channelMeta.layout,
             format: featureTrack.format,

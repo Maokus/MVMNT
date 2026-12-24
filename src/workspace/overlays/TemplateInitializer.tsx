@@ -8,6 +8,7 @@ import { useSceneMetadataStore } from '@state/sceneMetadataStore';
 import { useSceneStore } from '@state/sceneStore';
 import { useSceneEditorStore } from '@state/sceneEditorStore';
 import { useTimelineStore } from '@state/timelineStore';
+import { useVisualAssetRegistryStore } from '@state/visualAssetRegistryStore';
 import { useTemplateStatusStore } from '@state/templateStatusStore';
 import { deriveElementOrder } from '@state/scene-graph';
 import { dispatchSceneCommand } from '@state/scene';
@@ -103,6 +104,7 @@ export const TemplateInitializer: React.FC = () => {
 
         const run = async () => {
             let didChange = false;
+            let didFailImport = false;
             const clearSceneAfterAbort = () => {
                 dispatchSceneCommand(
                     { type: 'clearScene', clearMacros: true },
@@ -118,7 +120,27 @@ export const TemplateInitializer: React.FC = () => {
                 if (shouldImport) {
                     const pendingDesktopName = readPendingDesktopProjectName();
                     const payload = readStoredImportPayload();
+                    if (!payload) {
+                        // The in-memory hand-off is gone (for example after a renderer reload).
+                        clearPendingDesktopProject();
+                        alert(failedToLoadSceneDetail('The project file could not be read. Please open it again.'));
+                        navigate('/', { replace: true });
+                        return;
+                    }
                     if (payload) {
+                        if (state.fromWelcome) {
+                            // The welcome screen keeps the previous project's runtime data alive.
+                            // Drop it before parsing the new package so both projects never peak together.
+                            dispatchSceneCommand(
+                                { type: 'clearScene', clearMacros: true },
+                                { source: 'TemplateInitializer.welcomeImport' }
+                            );
+                            try {
+                                useTimelineStore.getState().resetTimeline();
+                            } catch {}
+                            useVisualAssetRegistryStore.getState()._clear();
+                            refreshSceneUI();
+                        }
                         try {
                             const result = await importScene(payload, {
                                 deferAudioDecoding:
@@ -134,6 +156,7 @@ export const TemplateInitializer: React.FC = () => {
                                 const cancelled = abortController?.signal.aborted ?? false;
                                 void failPendingDocumentAnalytics(cancelled);
                                 if (!cancelled) alert(failedToLoadSceneDetail(msg));
+                                didFailImport = Boolean(state.fromWelcome);
                             } else {
                                 const metadataStore = useSceneMetadataStore.getState();
                                 const importedName = metadataStore.metadata?.name?.trim() || 'Untitled';
@@ -190,12 +213,13 @@ export const TemplateInitializer: React.FC = () => {
                             } else {
                                 alert(failedToLoadSceneDetail(message));
                             }
+                            didFailImport = Boolean(state.fromWelcome);
                         }
                         clearStoredImportPayload();
                         clearPendingDesktopProject();
                     }
                     // Always clear the importScene navigation state to prevent getting stuck
-                    navigate('/workspace', { replace: true });
+                    navigate(didFailImport ? '/' : '/workspace', { replace: true });
                 } else if (shouldLoadTemplate) {
                     updateTemplateLoading({ progress: null, message: 'Loading template…', onAbort: null });
                     const tpl = state.template as string;

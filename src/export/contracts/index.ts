@@ -82,6 +82,7 @@ export interface ExportRenderAdapter {
     prepareFrame(seconds: number, signal?: AbortSignal): Promise<void>;
     beginSimulationExport?(): () => void;
     setTransparentMode?(transparent: boolean): void;
+    setExportMode?(active: boolean): void;
 }
 
 export interface ExportEnvironment {

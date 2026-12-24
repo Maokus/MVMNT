@@ -21,6 +21,7 @@ import {
     type ChannelLayoutMeta,
 } from './audioFeatureTypes';
 import { normalizeHopTicks, quantizeHopTicks } from './hopQuantization';
+import { quantizeSpectrogramTrack } from './featureValueCodec';
 import { createPitchGuideCalculator } from './calculators/pitchGuideCalculator';
 import { createSpectrogramCalculator } from './calculators/spectrogramCalculator';
 import { createPeaksCalculator } from './calculators/peaksCalculator';
@@ -83,7 +84,7 @@ export type SerializedAudioFeatureTrack = {
 };
 
 export interface SerializedAudioFeatureCache {
-    version: 3 | 4 | 5;
+    version: 3 | 4 | 5 | 6;
     audioSourceId: string;
     hopSeconds: number;
     startTimeSeconds: number;
@@ -99,7 +100,8 @@ export interface SerializedAudioFeatureCache {
 
 const DEFAULT_WINDOW_SIZE = 2048;
 const DEFAULT_HOP_SIZE = 512;
-const ANALYSIS_YIELD_MIN_INTERVAL_MS = 4;
+
+const ANALYSIS_YIELD_MIN_INTERVAL_MS = typeof document === 'undefined' ? 50 : 16;
 
 type YieldCallback = () => Promise<void>;
 
@@ -247,12 +249,12 @@ function createAnalysisParams(
 
 function serializeTypedArray(array: Float32Array | Uint8Array | Int16Array): SerializedTypedArray {
     if (array instanceof Float32Array) {
-        return { type: 'float32', values: Array.from(array) };
+        return { type: 'float32', values: array };
     }
     if (array instanceof Uint8Array) {
-        return { type: 'uint8', values: Array.from(array) };
+        return { type: 'uint8', values: array };
     }
-    return { type: 'int16', values: Array.from(array) };
+    return { type: 'int16', values: array };
 }
 
 function deserializeTypedArray(
@@ -532,7 +534,7 @@ export function serializeAudioFeatureCache(cache: AudioFeatureCache): Serialized
             ? cache.defaultAnalysisProfileId
             : DEFAULT_ANALYSIS_PROFILE_ID;
     const serialized: SerializedAudioFeatureCache = {
-        version: 5,
+        version: 6,
         audioSourceId: cache.audioSourceId,
         hopSeconds: cache.hopSeconds,
         startTimeSeconds: cache.startTimeSeconds ?? 0,
@@ -555,7 +557,7 @@ export function deserializeAudioFeatureCache(
         throw new Error('Invalid audio feature cache payload');
     }
     const serializedVersion = Number(serialized.version);
-    if (serializedVersion !== 3 && serializedVersion !== 4 && serializedVersion !== 5) {
+    if (serializedVersion !== 3 && serializedVersion !== 4 && serializedVersion !== 5 && serializedVersion !== 6) {
         throw new Error(`Unsupported audio feature cache version: ${serialized.version}`);
     }
     const featureTracks: Record<string, AudioFeatureTrack> = {};
@@ -566,7 +568,7 @@ export function deserializeAudioFeatureCache(
             deserialized,
             track.analysisProfileId ?? serialized.defaultAnalysisProfileId ?? null
         );
-        featureTracks[compositeKey] = normalizedTrack;
+        featureTracks[compositeKey] = quantizeSpectrogramTrack(normalizedTrack);
     }
     const tempoProjection = fromSerializedTempoProjection(serialized.tempoProjection);
     const hopTicks = resolveHopTicks({
@@ -575,7 +577,7 @@ export function deserializeAudioFeatureCache(
         hopSeconds: serialized.hopSeconds,
     });
     return {
-        version: 5,
+        version: 6,
         audioSourceId: serialized.audioSourceId,
         hopTicks,
         hopSeconds: serialized.hopSeconds,
@@ -798,7 +800,7 @@ export async function analyzeAudioBufferFeatures(
     const channelLayout = { aliases: inferChannelAliases(options.audioBuffer.numberOfChannels || 1) };
     return {
         cache: {
-            version: 5,
+            version: 6,
             audioSourceId: options.audioSourceId,
             hopTicks,
             hopSeconds,

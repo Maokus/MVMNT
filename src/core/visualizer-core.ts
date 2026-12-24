@@ -56,9 +56,22 @@ export class MIDIVisualizerCore {
     private _playRangeStartSec: number | null = null;
     private _playRangeEndSec: number | null = null;
     private _transparentMode = false;
+    private _logicalWidth = 0;
+    private _logicalHeight = 0;
+    private _previewScale = 1;
+    private _exportMode = false;
+
+    private get stageWidth(): number {
+        return this._logicalWidth || this.canvas.width;
+    }
+    private get stageHeight(): number {
+        return this._logicalHeight || this.canvas.height;
+    }
     constructor(canvas: HTMLCanvasElement, timingManager: any = null) {
         if (!canvas) throw new Error('Canvas element is required');
         this.canvas = canvas;
+        this._logicalWidth = Math.max(1, canvas.width || 0);
+        this._logicalHeight = Math.max(1, canvas.height || 0);
         MIDIVisualizerCore.activeInstances += 1;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Could not get 2D context from canvas');
@@ -309,6 +322,13 @@ export class MIDIVisualizerCore {
     renderAtTime(targetTime: number) {
         this.runtimeAdapter?.requestSimulationFrame(targetTime);
         const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        //
+        const scaleX = this.canvas.width / this.stageWidth;
+        const scaleY = this.canvas.height / this.stageHeight;
+        this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+        this.ctx.globalAlpha = 1;
+        this.ctx.globalCompositeOperation = 'source-over';
+        this.ctx.filter = 'none';
         const config = this.getSceneConfig();
         const renderObjects = this._buildSceneRenderObjects(config, targetTime);
         this.modularRenderer.render(this.ctx, renderObjects, config, targetTime);
@@ -327,6 +347,14 @@ export class MIDIVisualizerCore {
             invalidationCount: this._invalidationCount,
             totalRenderMilliseconds: this._totalRenderMilliseconds,
             averageRenderMilliseconds: this._renderCount ? this._totalRenderMilliseconds / this._renderCount : 0,
+            preview: {
+                scale: this._exportMode ? 1 : this._previewScale,
+                width: this.canvas.width,
+                height: this.canvas.height,
+                stageWidth: this.stageWidth,
+                stageHeight: this.stageHeight,
+                exportMode: this._exportMode,
+            },
             runtime: this.runtimeAdapter?.collectDiagnostics() ?? null,
         };
     }
@@ -354,8 +382,9 @@ export class MIDIVisualizerCore {
         });
     }
     resize(width: number, height: number) {
-        this.canvas.width = width;
-        this.canvas.height = height;
+        this._logicalWidth = Math.max(1, Math.round(width));
+        this._logicalHeight = Math.max(1, Math.round(height));
+        this._applyCanvasScale();
         this.invalidateRender();
         try {
             if (!this.isPlaying) {
@@ -363,6 +392,43 @@ export class MIDIVisualizerCore {
                 this.renderAtTime(previewTime);
             }
         } catch {}
+    }
+    /** render preview at display size; export mode keeps full resolution. */
+    setPreviewScale(scale: number) {
+        if (!this._logicalWidth || !this._logicalHeight) {
+            this._logicalWidth = Math.max(1, this.canvas.width || 0);
+            this._logicalHeight = Math.max(1, this.canvas.height || 0);
+        }
+        const next = Math.max(0.2, Math.min(1, Number.isFinite(scale) ? scale : 1));
+        if (Math.abs(next - this._previewScale) < 0.01) return;
+        this._previewScale = next;
+        this._applyCanvasScale();
+        this.invalidateRender();
+        if (!this.isPlaying) {
+            try {
+                this.renderAtTime(this.currentTime < 0 ? 0 : this.currentTime);
+            } catch {}
+        }
+    }
+    setExportMode(active: boolean) {
+        if (this._exportMode === active) return;
+        this._exportMode = active;
+        this._applyCanvasScale();
+        this.invalidateRender();
+    }
+    private _applyCanvasScale() {
+        if (!this._logicalWidth || !this._logicalHeight) return;
+        const scale = this._exportMode ? 1 : this._previewScale;
+        const width = Math.max(1, Math.round(this._logicalWidth * scale));
+        const height = Math.max(1, Math.round(this._logicalHeight * scale));
+        if (this.canvas.width !== width || this.canvas.height !== height) {
+            this.canvas.width = width;
+            this.canvas.height = height;
+        }
+        if (this.canvas.dataset) {
+            this.canvas.dataset.stageWidth = String(this._logicalWidth);
+            this.canvas.dataset.stageHeight = String(this._logicalHeight);
+        }
     }
     getCurrentTime() {
         return this.currentTime;
@@ -378,6 +444,12 @@ export class MIDIVisualizerCore {
         return this._buildSceneRenderObjects(config, targetTime);
     }
     renderWithCustomObjects(customRenderObjects: any[], targetTime = this.currentTime) {
+        const scaleX = this.canvas.width / this.stageWidth;
+        const scaleY = this.canvas.height / this.stageHeight;
+        this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+        this.ctx.globalAlpha = 1;
+        this.ctx.globalCompositeOperation = 'source-over';
+        this.ctx.filter = 'none';
         const config = this.getSceneConfig();
         const base = this._buildSceneRenderObjects(config, targetTime);
         const all = [...base, ...customRenderObjects];
@@ -395,6 +467,7 @@ export class MIDIVisualizerCore {
         const e = this._playRangeEndSec;
         return {
             canvas: this.canvas,
+            viewport: { width: this.stageWidth, height: this.stageHeight },
             duration: this.duration,
             playRangeStartSec: s ?? 0,
             playRangeEndSec: e ?? this.getCurrentDuration(),
@@ -445,7 +518,7 @@ export class MIDIVisualizerCore {
         const frame = this.runtimeAdapter.resolveFrame(this.getSceneConfig(), targetTime);
         return frame.elements.flatMap((record) => {
             const el: any = record.element;
-            const container: any = record.renderObjects[0];
+            const container: any = record.geometryPayload ?? record.renderObjects[0];
             const b = record.artworkBounds;
             if (!el || !container || !b) return [];
             const perspective = container instanceof PerspectiveElementRoot ? container : null;
@@ -516,24 +589,24 @@ export class MIDIVisualizerCore {
         const ctx = useOverlay ? this.overlayCtx! : this.ctx;
         ctx.save();
         let boundMinX = 0;
-        let boundMaxX = this.canvas.width;
+        let boundMaxX = this.stageWidth;
         let boundMinY = 0;
-        let boundMaxY = this.canvas.height;
+        let boundMaxY = this.stageHeight;
         if (useOverlay) {
             const overlayRect = this.overlayCanvas!.getBoundingClientRect();
             const canvasRect = this.canvas.getBoundingClientRect();
             if (overlayRect.width > 0 && overlayRect.height > 0 && canvasRect.width > 0 && canvasRect.height > 0) {
                 const dprX = this.overlayCanvas!.width / overlayRect.width;
                 const dprY = this.overlayCanvas!.height / overlayRect.height;
-                const scaleX = (canvasRect.width / this.canvas.width) * dprX;
-                const scaleY = (canvasRect.height / this.canvas.height) * dprY;
+                const scaleX = (canvasRect.width / this.stageWidth) * dprX;
+                const scaleY = (canvasRect.height / this.stageHeight) * dprY;
                 const offsetX = (canvasRect.left - overlayRect.left) * dprX;
                 const offsetY = (canvasRect.top - overlayRect.top) * dprY;
                 ctx.setTransform(scaleX, 0, 0, scaleY, offsetX, offsetY);
-                boundMinX = ((overlayRect.left - canvasRect.left) / canvasRect.width) * this.canvas.width;
-                boundMaxX = boundMinX + (overlayRect.width / canvasRect.width) * this.canvas.width;
-                boundMinY = ((overlayRect.top - canvasRect.top) / canvasRect.height) * this.canvas.height;
-                boundMaxY = boundMinY + (overlayRect.height / canvasRect.height) * this.canvas.height;
+                boundMinX = ((overlayRect.left - canvasRect.left) / canvasRect.width) * this.stageWidth;
+                boundMaxX = boundMinX + (overlayRect.width / canvasRect.width) * this.stageWidth;
+                boundMinY = ((overlayRect.top - canvasRect.top) / canvasRect.height) * this.stageHeight;
+                boundMaxY = boundMinY + (overlayRect.height / canvasRect.height) * this.stageHeight;
             }
         }
         const boundsList = this.getElementBoundsAtTime(targetTime);
@@ -590,7 +663,7 @@ export class MIDIVisualizerCore {
             ctx.restore();
         }
         const rect = this.canvas.getBoundingClientRect();
-        const pixelScale = rect.width > 0 ? this.canvas.width / rect.width : 1;
+        const pixelScale = rect.width > 0 ? this.stageWidth / rect.width : 1;
         ctx.lineWidth = Math.max(1, pixelScale);
         ctx.setLineDash?.([]);
         if (marqueeBounds) {
@@ -731,7 +804,7 @@ export class MIDIVisualizerCore {
         // Standardized handle sizing (previously varied with element size causing inconsistency)
         // Slightly larger than prior default upper bound for better UX.
         const rect = this.canvas.getBoundingClientRect();
-        const pixelScale = rect.width > 0 ? this.canvas.width / rect.width : 1;
+        const pixelScale = rect.width > 0 ? this.stageWidth / rect.width : 1;
         const size = 8 * pixelScale;
         const anchorX = element ? element.anchorX : 0.5;
         const anchorY = element ? element.anchorY : 0.5;
@@ -833,7 +906,7 @@ export class MIDIVisualizerCore {
         const { bounds: b } = selection;
         const pivot = explicitPivot ?? selection.pivot;
         const rect = this.canvas.getBoundingClientRect();
-        const pixelScale = rect.width > 0 ? this.canvas.width / rect.width : 1;
+        const pixelScale = rect.width > 0 ? this.stageWidth / rect.width : 1;
         const size = 8 * pixelScale;
         const corners = selection.corners;
         const points =

@@ -5,6 +5,7 @@ import type {
     AudioFeatureTempoProjection,
 } from '../audioFeatureTypes';
 import type { SerializedAudioFeatureTrack } from '../audioFeatureAnalysis';
+import { createFftPlan, fftRadix2, type FftPlan } from '../fft';
 
 // Strict YIN threshold for selecting clean pitch candidates
 const YIN_THRESHOLD = 0.12;
@@ -43,39 +44,109 @@ interface YinResult {
 
 const NULL_YIN: YinResult = { frequency: 0, candidateFrequency: 0, bestCmnd: 1 };
 
-function preprocessWindow(samples: Float32Array, start: number, length: number): Float32Array {
+interface YinWorkspace {
+    length: number;
+    maxTau: number;
+    fftSize: number;
+    plan: FftPlan;
+    real: Float32Array;
+    imag: Float32Array;
+    prefixSquares: Float32Array;
+    diff: Float32Array;
+    cmnd: Float32Array;
+}
+
+function nextPowerOfTwo(value: number): number {
+    let size = 1;
+    while (size < value) size <<= 1;
+    return size;
+}
+
+function createYinWorkspace(length: number, maxTau: number): YinWorkspace {
+    const fftSize = nextPowerOfTwo(length + maxTau + 1);
+    return {
+        length,
+        maxTau,
+        fftSize,
+        plan: createFftPlan(fftSize),
+        real: new Float32Array(fftSize),
+        imag: new Float32Array(fftSize),
+        prefixSquares: new Float32Array(length + 1),
+        diff: new Float32Array(maxTau + 1),
+        cmnd: new Float32Array(maxTau + 1),
+    };
+}
+
+function createHannWindow(length: number): Float32Array {
+    const window = new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+        window[i] = length > 1 ? 0.5 * (1 - Math.cos((2 * Math.PI * i) / (length - 1))) : 1;
+    }
+    return window;
+}
+
+function preprocessWindow(
+    samples: Float32Array,
+    start: number,
+    length: number,
+    target: Float32Array,
+    hann: Float32Array
+): number {
     const n = Math.min(length, samples.length - start);
-    if (n <= 0) return new Float32Array(0);
-    const buf = new Float32Array(n);
+    if (n <= 0) return 0;
     let sum = 0;
     for (let i = 0; i < n; i++) sum += samples[start + i] ?? 0;
     const mean = sum / n;
     for (let i = 0; i < n; i++) {
-        const hann = n > 1 ? 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1))) : 1;
-        buf[i] = ((samples[start + i] ?? 0) - mean) * hann;
+        target[i] = ((samples[start + i] ?? 0) - mean) * hann[i];
     }
-    return buf;
+    return n;
 }
 
-function detectYin(buf: Float32Array, sampleRate: number, minFrequency: number, maxFrequency: number): YinResult {
-    const length = buf.length;
+function detectYin(
+    buf: Float32Array,
+    length: number,
+    sampleRate: number,
+    minFrequency: number,
+    maxFrequency: number,
+    workspace?: YinWorkspace
+): YinResult {
     if (length < 3) return NULL_YIN;
 
     const maxTau = Math.min(Math.floor(sampleRate / Math.max(1, minFrequency)), length - 1);
     const minTau = Math.max(1, Math.floor(sampleRate / Math.max(1, maxFrequency)));
     if (maxTau <= minTau) return NULL_YIN;
 
-    const diff = new Float32Array(maxTau + 1);
-    for (let tau = 1; tau <= maxTau; tau++) {
-        let sum = 0;
-        for (let i = 0; i < length - tau; i++) {
-            const delta = (buf[i] ?? 0) - (buf[i + tau] ?? 0);
-            sum += delta * delta;
-        }
-        diff[tau] = sum;
+    const ws =
+        workspace && workspace.length === length && workspace.maxTau === maxTau
+            ? workspace
+            : createYinWorkspace(length, maxTau);
+    const { fftSize, plan, real, imag, prefixSquares, diff, cmnd } = ws;
+
+    real.fill(0);
+    imag.fill(0);
+    for (let i = 0; i < length; i++) real[i] = buf[i] ?? 0;
+    fftRadix2(real, imag, plan);
+    for (let i = 0; i < fftSize; i++) {
+        real[i] = real[i] * real[i] + imag[i] * imag[i];
+        imag[i] = 0;
     }
 
-    const cmnd = new Float32Array(maxTau + 1);
+    fftRadix2(real, imag, plan);
+    const autocorrelationScale = 1 / fftSize;
+
+    prefixSquares[0] = 0;
+    for (let i = 0; i < length; i++) {
+        const value = buf[i] ?? 0;
+        prefixSquares[i + 1] = prefixSquares[i] + value * value;
+    }
+    for (let tau = 1; tau <= maxTau; tau++) {
+        const autocorrelation = real[tau] * autocorrelationScale;
+        const difference =
+            prefixSquares[length - tau] + (prefixSquares[length] - prefixSquares[tau]) - 2 * autocorrelation;
+        diff[tau] = difference > 0 ? difference : 0;
+    }
+
     let running = 0;
     for (let tau = 1; tau <= maxTau; tau++) {
         running += diff[tau];
@@ -213,6 +284,10 @@ export function createPitchGuideCalculator({
             // Require at least 4 periods of minFrequency so bass notes get reliable CMND
             const minYinSize = Math.ceil((sampleRate / minFrequency) * 4);
             const yinWindowSize = Math.max(windowSize, minYinSize);
+            const yinBuffer = new Float32Array(yinWindowSize);
+            const yinHann = createHannWindow(yinWindowSize);
+            const maxTau = Math.min(Math.floor(sampleRate / Math.max(1, minFrequency)), yinWindowSize - 1);
+            const yinWorkspace = createYinWorkspace(yinWindowSize, maxTau);
 
             const frameYieldInterval = Math.max(1, Math.floor(frameCount / 16));
             const data = new Float32Array(frameCount * CHANNEL_COUNT);
@@ -227,20 +302,16 @@ export function createPitchGuideCalculator({
                 const rmsEnd = Math.min(mono.length, frameCenter + rmsHalf);
                 const rms = computeRms(mono, rmsStart, rmsEnd - rmsStart);
 
-                // YIN uses the extended window to ensure enough periods for bass
-                const yinHalf = Math.floor(yinWindowSize / 2);
-                const yinStart = Math.max(0, frameCenter - yinHalf);
-                const yinEnd = Math.min(mono.length, frameCenter + yinHalf);
-
-                const yin =
-                    yinEnd - yinStart >= 3
-                        ? detectYin(
-                              preprocessWindow(mono, yinStart, yinEnd - yinStart),
-                              sampleRate,
-                              minFrequency,
-                              maxFrequency
-                          )
-                        : NULL_YIN;
+                let yin = NULL_YIN;
+                if (rms >= SILENCE_RMS_THRESHOLD) {
+                    const yinHalf = Math.floor(yinWindowSize / 2);
+                    const yinStart = Math.max(0, frameCenter - yinHalf);
+                    const yinEnd = Math.min(mono.length, frameCenter + yinHalf);
+                    const yinLength = preprocessWindow(mono, yinStart, yinEnd - yinStart, yinBuffer, yinHann);
+                    if (yinLength >= 3) {
+                        yin = detectYin(yinBuffer, yinLength, sampleRate, minFrequency, maxFrequency, yinWorkspace);
+                    }
+                }
 
                 // Silence detection is independent of CMND quality
                 const voiced = rms >= SILENCE_RMS_THRESHOLD && yin.frequency > 0;

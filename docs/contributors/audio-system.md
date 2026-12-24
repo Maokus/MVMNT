@@ -42,6 +42,11 @@ profile, source, or tempo-projection changes can invalidate cached tracks. The d
 derives user-facing status and reanalysis actions from retained demands, validated cache artifacts,
 and runtime jobs. Failed analysis remains an explicit user action so a bad source cannot create a retry loop.
 
+Worker analysis yields cooperatively every 50 ms instead of every few milliseconds; the main-thread
+fallback keeps the shorter interval so custom calculators stay responsive. Pitch detection computes
+the YIN difference function through FFT autocorrelation and skips silent frames, which keeps
+oscilloscope analysis practical on long tracks.
+
 ## Sampling
 
 Descriptors identify analyzed data; interpolation and smoothing are runtime sampling options and do

@@ -1,3 +1,4 @@
+import { useTimelineStore, type TimelineState } from '@state/timelineStore';
 import { BoundSceneElement, asNumber, type PropertyTransform } from '@core/scene/runtime/bound-scene-element';
 import { Rectangle, Text, Line, type RenderObject } from '@core/render/render-objects';
 import type { EnhancedConfigSchema, SceneElementInterface } from '@core/scene/runtime/schema';
@@ -36,6 +37,15 @@ const PEAK_FALL_RATE_DB_PER_SECOND = 12;
 
 const STEREO_GAP = 3;
 
+interface PeakHistoryCache {
+    signature: string;
+    track: TimelineState['tracks'][string] | undefined;
+    audioCache: WeakRef<TimelineState['audioCache']>;
+    tempoMap: TimelineState['timeline']['masterTempoMap'];
+    bpm: number;
+    levels: Map<number, number[]>;
+}
+
 function getChannelValue(readings: Float32Array | null, channelIndex: number): number {
     if (!readings || readings.length === 0) return 0;
     return readings[Math.min(channelIndex, readings.length - 1)] ?? 0;
@@ -64,6 +74,8 @@ const clampSmoothing: PropertyTransform<number, SceneElementInterface> = (value,
 };
 
 export class AudioVolumeMeterElement extends BoundSceneElement {
+    private peakHistoryCache: PeakHistoryCache | null = null;
+
     constructor(id: string = 'audioVolumeMeter', config: Record<string, unknown> = {}) {
         super('audioVolumeMeter', id, config);
     }
@@ -232,10 +244,52 @@ export class AudioVolumeMeterElement extends BoundSceneElement {
             const step = Math.max(1 / 60, history / 600);
             const first = Math.max(0, Math.ceil((_targetTime - history) / step));
             const last = Math.floor(_targetTime / step);
+            const { tracks, audioCache, timeline } = useTimelineStore.getState();
+            const track = tracks[props.audioTrackId as string];
+            const { masterTempoMap: tempoMap, globalBpm: bpm } = timeline;
+            const signature = [
+                props.audioTrackId,
+                channelMode,
+                meterMode,
+                smoothing,
+                hold,
+                minDb,
+                maxDb,
+                PEAK_FALL_RATE_DB_PER_SECOND,
+            ].join('|');
+            let cached = this.peakHistoryCache;
+            if (
+                !cached ||
+                cached.signature !== signature ||
+                cached.track !== track ||
+                cached.audioCache.deref() !== audioCache ||
+                cached.tempoMap !== tempoMap ||
+                cached.bpm !== bpm
+            ) {
+                cached = {
+                    signature,
+                    track,
+                    audioCache: new WeakRef(audioCache),
+                    tempoMap,
+                    bpm,
+                    levels: new Map(),
+                };
+                this.peakHistoryCache = cached;
+            }
+            const cachedLevels = cached.levels;
+            // the grid is stable while time advances, so only new points need an audio read.
+            for (const index of cachedLevels.keys()) {
+                if (index < first || index > last) cachedLevels.delete(index);
+            }
             for (let index = first; index <= last && index < first + 600; index++) {
                 const seconds = index * step;
                 const decay = Math.max(0, _targetTime - seconds - hold) * PEAK_FALL_RATE_DB_PER_SECOND;
-                levels(readAt(seconds)).forEach((value, channel) => {
+                let values = cachedLevels.get(index);
+                if (!values) {
+                    values = levels(readAt(seconds));
+                    cachedLevels.set(index, values);
+                }
+                values.forEach((value, channel) => {
                     peaks[channel] = Math.max(peaks[channel], Math.min(maxDb, linearToDb(value)) - decay);
                 });
             }

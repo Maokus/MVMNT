@@ -142,6 +142,36 @@ describe('audio feature sampling selectors', () => {
         expect(at60?.values[0]).toBeCloseTo(2 / 6, 5);
     });
 
+    it('reuses a wide frame within the same tick across visualizers', () => {
+        const cache = createCache('audioTrack');
+        const spectrogramKey = buildFeatureTrackKey('spectrogram', DEFAULT_ANALYSIS_PROFILE_ID);
+        const channels = 9;
+        const hopTicks = 120;
+        cache.featureTracks[spectrogramKey] = {
+            key: spectrogramKey,
+            calculatorId: 'mvmnt.spectrogram',
+            version: 1,
+            frameCount: cache.frameCount,
+            channels,
+            hopTicks,
+            hopSeconds: hopTicks / 1920,
+            startTimeSeconds: 0,
+            tempoProjection: { hopTicks, startTick: 0 },
+            format: 'float32',
+            data: Float32Array.from({ length: cache.frameCount * channels }, (_, index) => index / 100),
+            analysisProfileId: DEFAULT_ANALYSIS_PROFILE_ID,
+            channelLayout: null,
+        };
+        useTimelineStore.getState().ingestAudioFeatureCache('audioTrack', cache);
+        const descriptor = { featureKey: 'spectrogram', analysisProfileId: DEFAULT_ANALYSIS_PROFILE_ID };
+
+        const first = sampleFeatureFrame('audioTrack', descriptor, 0.05, { smoothing: 0 });
+        const second = sampleFeatureFrame('audioTrack', descriptor, 0.05, { smoothing: 0 });
+
+        expect(first).toBeDefined();
+        expect(second).toBe(first);
+    });
+
     it('samples a range of frames for visualization', () => {
         const state = useTimelineStore.getState();
         const range = sampleAudioFeatureRange(state, 'audioTrack', 'rms', 0, 360);

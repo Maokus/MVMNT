@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createChannel, elementPropertyTarget, encodePropertyOwner, nodePropertyTarget } from '../types';
+import {
+    createChannel,
+    createKeyframe,
+    elementPropertyTarget,
+    encodePropertyOwner,
+    nodePropertyTarget,
+} from '../types';
 import { selectAutomationSceneNodes, selectVisibleAutomationRowCount } from '../selectors';
 import { dispatchSceneCommand } from '@state/scene';
 import { useSceneStore } from '@state/sceneStore';
@@ -43,6 +49,31 @@ describe('scene hierarchy automation selectors', () => {
         expect(selectAutomationSceneNodes(useSceneStore.getState()).find((row) => row.nodeId === nodeId)?.name).toBe(
             'shared'
         );
+    });
+
+    it('keeps unaffected row objects stable across keyframe edits', () => {
+        const state = useSceneStore.getState();
+        const firstNode = state.nodeIdByElementId.shared;
+        const secondNode = state.nodeIdByElementId.other;
+        const firstChannel = createChannel(nodePropertyTarget(firstNode, 'translationX'), 'number');
+        firstChannel.keyframes = [createKeyframe(0, 0), createKeyframe(100, 10)];
+        const secondChannel = createChannel(nodePropertyTarget(secondNode, 'translationY'), 'number');
+        secondChannel.keyframes = [createKeyframe(0, 0), createKeyframe(100, 10)];
+        state.setAutomationChannel(firstChannel);
+        state.setAutomationChannel(secondChannel);
+
+        const before = selectAutomationSceneNodes(useSceneStore.getState());
+        const stableRow = before.find((row) => row.nodeId === secondNode)!;
+        const editedRow = before.find((row) => row.nodeId === firstNode)!;
+
+        useSceneStore
+            .getState()
+            .updateAutomationKeyframes(firstChannel.id, [createKeyframe(0, 0), createKeyframe(50, 10)]);
+
+        const after = selectAutomationSceneNodes(useSceneStore.getState());
+        expect(after.find((row) => row.nodeId === secondNode)).toBe(stableRow);
+        expect(after.find((row) => row.nodeId === firstNode)).not.toBe(editedRow);
+        expect(after.find((row) => row.nodeId === firstNode)?.hostChannels[0].keyframes[1].tick).toBe(50);
     });
 
     it('counts typed scene rows and expanded direct channels', () => {

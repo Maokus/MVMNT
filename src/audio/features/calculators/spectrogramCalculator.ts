@@ -50,7 +50,9 @@ export function createSpectrogramCalculator({
                     : derivedFftSize;
             const binCount = Math.floor(fftSize / 2) + 1;
             const window = hannWindow(windowSize);
-            const output = new Float32Array(frameCount * binCount);
+            //
+            const output = new Uint8Array(frameCount * binCount);
+            const decibelScale = 255 / (SPECTROGRAM_MAX_DECIBELS - SPECTROGRAM_MIN_DECIBELS);
             const sampleRate = audioBuffer.sampleRate || 44100;
             // Each FFT represents the entire window, so its timestamp belongs at the
             // window centre rather than its first sample. This keeps visual events
@@ -77,7 +79,7 @@ export function createSpectrogramCalculator({
                     const magnitude = Math.sqrt(realValue * realValue + imagValue * imagValue) * magnitudeScale;
                     const decibels = 20 * Math.log10(magnitude + SPECTROGRAM_EPSILON);
                     const clamped = Math.max(SPECTROGRAM_MIN_DECIBELS, Math.min(SPECTROGRAM_MAX_DECIBELS, decibels));
-                    output[frame * binCount + bin] = clamped;
+                    output[frame * binCount + bin] = Math.round((clamped - SPECTROGRAM_MIN_DECIBELS) * decibelScale);
                     if ((bin + 1) % binYieldInterval === 0) {
                         await maybeYield();
                     }
@@ -99,7 +101,7 @@ export function createSpectrogramCalculator({
                 hopSeconds,
                 startTimeSeconds: windowCenterSeconds,
                 tempoProjection: cloneTempoProjection(context.tempoProjection, hopTicks),
-                format: 'float32',
+                format: 'uint8',
                 data: output,
                 metadata: {
                     fftSize,

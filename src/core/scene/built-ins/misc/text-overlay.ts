@@ -2,22 +2,6 @@ import { Rectangle, Text, type RenderObject } from '@core/render/render-objects'
 import { applyOpacity } from '@utils/color';
 import { defineBuiltInElement } from '@core/scene/built-ins/define-built-in';
 import { parseFontSelection } from '@fonts/font-loader';
-
-const measureLineWidth = (text: string, font: string, spacing: number): number => {
-    try {
-        const canvas =
-            typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
-        const context = canvas.getContext('2d') as CanvasRenderingContext2D | null;
-        if (context) {
-            context.font = font;
-            return context.measureText(text).width + text.length * spacing;
-        }
-    } catch {
-        /* deterministic estimate below */
-    }
-    const size = Number(font.match(/(\d*\.?\d+)px/)?.[1] ?? 16);
-    return text.length * (size * 0.6 + spacing);
-};
 interface Props extends Readonly<Record<string, unknown>> {
     readonly text: string;
     readonly lineSpacing: number;
@@ -185,7 +169,7 @@ export const textOverlay = defineBuiltInElement<Props, undefined>({
         const selected = parseFontSelection(props.fontFamily);
         const font = `${selected.weight ?? '400'} ${props.fontSize}px ${selected.family || 'Inter'}, sans-serif`;
         const lines = props.text.split(/\r?\n/);
-        const width = Math.max(1, ...lines.map((line) => measureLineWidth(line, font, props.letterSpacing)));
+        const width = Math.max(1, ...lines.map((line) => Text.measureTextWidth(line, font, props.letterSpacing)));
         const totalHeight = lines.length * props.fontSize + Math.max(0, lines.length - 1) * props.lineSpacing;
         // The base element places this centered content block according to its
         // shared content-anchor properties.
