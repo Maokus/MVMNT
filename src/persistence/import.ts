@@ -110,6 +110,7 @@ async function importSceneInternal(
         : [];
     const dependencyAssessment = await assessPluginDependencies(dependencies, pluginPayloads, options);
     pluginWarnings.push(...dependencyAssessment.warnings);
+    let missingPlugins = dependencyAssessment.missing;
 
     if (dependencyAssessment.embeddedMissing.length) {
         const canPrompt = !isTestEnvironment() && typeof window !== 'undefined' && typeof window.confirm === 'function';
@@ -119,14 +120,18 @@ async function importSceneInternal(
                 ? window.confirm('This scene includes embedded plugins needed for some elements. Install them now?')
                 : false);
         if (shouldInstall) {
-            pluginWarnings.push(
-                ...(await installEmbeddedPlugins(dependencyAssessment.embeddedMissing, pluginPayloads, options))
+            const { installedPluginIds, warnings } = await installEmbeddedPlugins(
+                dependencyAssessment.embeddedMissing,
+                pluginPayloads,
+                options
             );
+            pluginWarnings.push(...warnings);
+            missingPlugins = missingPlugins.filter((dep) => !installedPluginIds.has(dep.pluginId));
         }
     }
 
-    if (dependencyAssessment.missing.length) {
-        const missingList = dependencyAssessment.missing.map((dep) => dep.pluginId).filter(Boolean);
+    if (missingPlugins.length) {
+        const missingList = missingPlugins.map((dep) => dep.pluginId).filter(Boolean);
         if (missingList.length) {
             pluginWarnings.push(`Missing plugins: ${missingList.join(', ')}. Some elements are shown as placeholders.`);
         }

@@ -99,6 +99,8 @@ describe('useMenuBar document save queue', () => {
         await expect(firstSave).resolves.toBe(true);
         await expect(queuedSave).resolves.toBe(true);
         expect(exportScene).toHaveBeenCalledTimes(2);
+        expect(exportScene).toHaveBeenNthCalledWith(1, 'Scene', expect.objectContaining({ embedPlugins: true }));
+        expect(exportScene).toHaveBeenNthCalledWith(2, 'Scene', expect.objectContaining({ embedPlugins: true }));
         expect(markSaveCleanIfRevision).toHaveBeenNthCalledWith(1, 0);
         expect(markSaveCleanIfRevision).toHaveBeenNthCalledWith(2, 1);
         expect(useDocumentSaveStatusStore.getState().successfulSave).toEqual({ revision: 1 });
@@ -148,7 +150,33 @@ describe('useMenuBar document save queue', () => {
         );
 
         await expect(result.current.saveProject()).resolves.toBe(true);
+        expect(exportScene).toHaveBeenCalledWith('Scene', expect.objectContaining({ embedPlugins: true }));
         expect(analytics.capture).toHaveBeenCalledWith('document_saved', { save_mode: 'save_as' });
+    });
+
+    it('preserves an explicit plugin opt-out when Save As is queued behind a save', async () => {
+        const first = deferred<ReturnType<typeof exported>>();
+        exportScene.mockReturnValueOnce(first.promise).mockResolvedValueOnce(exported(2));
+        const { result } = renderHook(() =>
+            useMenuBar({
+                visualizer: null,
+                sceneName: 'Scene',
+                onSceneNameChange: vi.fn(),
+                isDirty: true,
+                markSaveClean: vi.fn(),
+                captureSaveRevision: () => 1,
+                markSaveCleanIfRevision: vi.fn(() => true),
+                markDirty: vi.fn(),
+                requestUnsavedChangesDecision: vi.fn(),
+            })
+        );
+
+        const save = result.current.saveProject();
+        const saveAs = result.current.saveProject(true, { embedPlugins: false });
+        first.resolve(exported());
+
+        await expect(Promise.all([save, saveAs])).resolves.toEqual([true, true]);
+        expect(exportScene).toHaveBeenNthCalledWith(2, 'Scene', expect.objectContaining({ embedPlugins: false }));
     });
 
     it('labels an OS open by its actual source after import succeeds', async () => {

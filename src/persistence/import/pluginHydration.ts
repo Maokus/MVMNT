@@ -85,8 +85,9 @@ export async function installEmbeddedPlugins(
     dependencies: ScenePluginDependency[],
     pluginPayloads: Map<string, Uint8Array>,
     options: ImportSceneOptions = {}
-): Promise<string[]> {
+): Promise<{ installedPluginIds: Set<string>; warnings: string[] }> {
     const warnings: string[] = [];
+    const installedPluginIds = new Set<string>();
     for (const dep of dependencies) {
         throwIfAborted(options.signal);
         const payload = pluginPayloads.get(dep.pluginId);
@@ -118,10 +119,12 @@ export async function installEmbeddedPlugins(
             persist: dep.source !== 'development',
             source: dep.source === 'development' ? 'development' : 'installed',
         });
-        if (!result.success) {
+        if (result.success) {
+            installedPluginIds.add(dep.pluginId);
+        } else {
             warnings.push(`Failed to install plugin ${dep.pluginId}: ${result.error || 'Unknown error'}`);
         }
     }
 
-    return warnings;
+    return { installedPluginIds, warnings };
 }

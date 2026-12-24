@@ -51,11 +51,17 @@ interface UseMenuBarProps {
 }
 
 interface MenuBarActions {
-    saveProject: (forceSaveAs?: boolean) => Promise<boolean>;
+    saveProject: (forceSaveAs?: boolean, options?: { embedPlugins?: boolean }) => Promise<boolean>;
     loadScene: () => void;
     openDesktopFile: (result: DesktopOpenResult, source?: 'file_picker' | 'os_open') => Promise<void>;
     clearScene: () => void;
     createNewDefaultScene: () => Promise<boolean>;
+}
+
+interface SaveRequest {
+    forceSaveAs: boolean;
+    embedPlugins: boolean;
+    waiters: Array<(saved: boolean) => void>;
 }
 
 export const useMenuBar = ({
@@ -72,10 +78,7 @@ export const useMenuBar = ({
 }: UseMenuBarProps): MenuBarActions => {
     const sceneNameRef = useRef(sceneName);
     sceneNameRef.current = sceneName;
-    const saveQueueRef = useRef<{
-        forceSaveAs: boolean;
-        waiters: Array<(saved: boolean) => void>;
-    } | null>(null);
+    const saveQueueRef = useRef<SaveRequest | null>(null);
     const saveDrainActiveRef = useRef(false);
     const saveDrainPromiseRef = useRef<Promise<void> | null>(null);
     const successTimerRef = useRef<number | null>(null);
@@ -95,16 +98,16 @@ export const useMenuBar = ({
     }
 
     const saveScene = async (
-        projectName?: string,
-        options?: { embedPlugins?: boolean; saveAsSelectionId?: string },
-        saveRevision = captureSaveRevision()
+        projectName: string,
+        options: { embedPlugins: boolean; saveAsSelectionId?: string },
+        saveRevision: number
     ): Promise<{ saved: boolean; canceled: boolean; revision: number; warnings: string[] }> => {
         const nameToUse = projectName?.trim() ? projectName.trim() : sceneNameRef.current;
         const statusStore = useDocumentSaveStatusStore.getState();
         statusStore.setSaving(0, `Saving ${nameToUse || 'scene'}…`);
         try {
             const res = await exportScene(nameToUse, {
-                embedPlugins: options?.embedPlugins,
+                embedPlugins: options.embedPlugins,
                 onProgress: (progress, message) =>
                     useDocumentSaveStatusStore
                         .getState()
@@ -119,7 +122,7 @@ export const useMenuBar = ({
             if (!desktop) throw new Error('MVMNT desktop services are unavailable.');
             statusStore.setSaving(0.9, 'Writing project…');
             const saveResult = await writeNativeDocument(desktop.documents, res.zip, {
-                selectionId: options?.saveAsSelectionId,
+                selectionId: options.saveAsSelectionId,
                 onProgress: (progress) =>
                     useDocumentSaveStatusStore.getState().setSaving(0.9 + progress * 0.08, 'Writing project…'),
             });
@@ -152,7 +155,7 @@ export const useMenuBar = ({
         }
     };
 
-    const performSave = async (forceSaveAs: boolean) => {
+    const performSave = async ({ forceSaveAs, embedPlugins }: SaveRequest) => {
         let canonicalName = sceneNameRef.current;
         const desktop = window.mvmntDesktop;
         if (!desktop) return { saved: false, canceled: false, revision: captureSaveRevision(), warnings: [] };
@@ -176,7 +179,11 @@ export const useMenuBar = ({
                 flushProjectTime();
                 const revision = captureSaveRevision();
                 return {
-                    ...(await saveScene(canonicalName, { saveAsSelectionId: selection.selectionId }, revision)),
+                    ...(await saveScene(
+                        canonicalName,
+                        { embedPlugins, saveAsSelectionId: selection.selectionId },
+                        revision
+                    )),
                     saveMode: 'save_as' as const,
                 };
             }
@@ -186,7 +193,7 @@ export const useMenuBar = ({
             }
             flushProjectTime();
             const revision = captureSaveRevision();
-            return { ...(await saveScene(canonicalName, undefined, revision)), saveMode: 'save' as const };
+            return { ...(await saveScene(canonicalName, { embedPlugins }, revision)), saveMode: 'save' as const };
         } catch (error) {
             console.error('Save failed:', error);
             const message = error instanceof Error ? error.message : String(error);
@@ -195,15 +202,16 @@ export const useMenuBar = ({
         }
     };
 
-    const saveProject = (forceSaveAs = false): Promise<boolean> => {
+    const saveProject = (forceSaveAs = false, { embedPlugins = true } = {}): Promise<boolean> => {
         return new Promise<boolean>((resolve) => {
             const queued = saveQueueRef.current;
             if (saveDrainActiveRef.current) {
                 if (queued) {
+                    if (forceSaveAs || !queued.forceSaveAs) queued.embedPlugins = embedPlugins;
                     queued.forceSaveAs ||= forceSaveAs;
                     queued.waiters.push(resolve);
                 } else {
-                    saveQueueRef.current = { forceSaveAs, waiters: [resolve] };
+                    saveQueueRef.current = { forceSaveAs, embedPlugins, waiters: [resolve] };
                 }
                 useDocumentSaveStatusStore.getState().setQueued(true);
                 return;
@@ -211,14 +219,11 @@ export const useMenuBar = ({
 
             saveDrainActiveRef.current = true;
             const drainPromise = (async () => {
-                let request: {
-                    forceSaveAs: boolean;
-                    waiters: Array<(saved: boolean) => void>;
-                } = { forceSaveAs, waiters: [resolve] };
+                let request: SaveRequest = { forceSaveAs, embedPlugins, waiters: [resolve] };
                 let finalWarnings: string[] = [];
                 try {
                     while (true) {
-                        const result = await performSave(request.forceSaveAs);
+                        const result = await performSave(request);
                         if (result.saved) {
                             useDocumentSaveStatusStore.getState().recordSuccessfulSave(result.revision);
                         }
@@ -246,7 +251,11 @@ export const useMenuBar = ({
                         saveQueueRef.current = null;
                         if (!next) break;
                         useDocumentSaveStatusStore.getState().setQueued(false);
-                        if (!next.forceSaveAs && captureSaveRevision() <= result.revision) {
+                        if (
+                            !next.forceSaveAs &&
+                            next.embedPlugins === request.embedPlugins &&
+                            captureSaveRevision() <= result.revision
+                        ) {
                             next.waiters.forEach((waiter) => waiter(true));
                             break;
                         }

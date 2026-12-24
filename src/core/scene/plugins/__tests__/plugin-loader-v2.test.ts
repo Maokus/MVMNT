@@ -11,6 +11,10 @@ import {
 import { sceneElementRegistry } from '@core/scene/registry';
 import { usePluginStore } from '@state/pluginStore';
 import { PluginBinaryStore } from '@persistence/plugin-binary-store';
+import { exportScene, importScene } from '@persistence/index';
+import { parseScenePackage } from '@persistence/scene-package';
+import { dispatchSceneCommand } from '@state/scene';
+import { useSceneStore } from '@state/sceneStore';
 
 const pluginId = 'com.example.loader-v2';
 const developmentPluginId = 'com.example.loader-v2-development';
@@ -69,6 +73,30 @@ afterEach(async () => {
 });
 
 describe('v2 plugin loader fixture', () => {
+    it('packages the plugin used by a scene and restores its elements on a clean install', async () => {
+        const bytes = bundle();
+        const elementType = `${pluginId}:loader-v2`;
+        const elementId = 'embedded-plugin-element';
+        expect((await loadPlugin(bytes)).success).toBe(true);
+        expect(dispatchSceneCommand({ type: 'addElement', elementType, elementId }).success).toBe(true);
+        try {
+            const saved = await exportScene('Embedded plugin scene', { embedPlugins: true });
+            if (!saved.ok) throw new Error('Scene export failed');
+            expect(parseScenePackage(saved.zip).pluginPayloads.get(pluginId)).toEqual(new Uint8Array(bytes));
+
+            await unloadPlugin(pluginId);
+            expect(await PluginBinaryStore.get(pluginId)).toBeUndefined();
+            expect(sceneElementRegistry.hasElement(elementType)).toBe(false);
+
+            const imported = await importScene(saved.zip, { autoInstallEmbeddedPlugins: true });
+            expect(imported).toMatchObject({ ok: true, warnings: [] });
+            expect(sceneElementRegistry.hasElement(elementType)).toBe(true);
+            expect(useSceneStore.getState().elements[elementId]?.type).toBe(elementType);
+        } finally {
+            dispatchSceneCommand({ type: 'clearScene' });
+        }
+    });
+
     it('loads, disables, reloads from storage, and unloads through the real resolver', async () => {
         const loaded = await loadPlugin(bundle());
         expect(loaded).toMatchObject({ success: true, registeredTypes: [`${pluginId}:loader-v2`] });

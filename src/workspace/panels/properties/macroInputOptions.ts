@@ -1,39 +1,14 @@
 import type { ElementPropertyDefinition } from '@mvmnt-app/plugin-sdk';
 import type { PropertyTarget } from '@automation/types';
-import {
-    elementPropertyDescriptors,
-    hostPropertyDescriptors,
-    type PropertyPresentationCodec,
-} from '@state/scene/propertyCatalog';
+import { descriptorForTarget, type PropertyPresentationCodec } from '@state/scene/propertyCatalog';
 import type { Macro, MacroOptions } from '@state/scene/macros';
 
 type ElementTypes = Readonly<Record<string, { type: string } | undefined>>;
 
-function definitionForTarget(target: PropertyTarget, elements: ElementTypes) {
-    if (target.owner.kind === 'node') {
-        const descriptor = hostPropertyDescriptors(target.owner.id).find(
-            (candidate) => candidate.definition.key === target.propertyPath
-        );
-        return descriptor
-            ? {
-                  kind: `node:${target.propertyPath}`,
-                  definition: descriptor.definition,
-                  presentation: descriptor.presentation,
-              }
-            : null;
-    }
-    const elementType = elements[target.owner.id]?.type;
-    if (!elementType) return null;
-    const descriptor = elementPropertyDescriptors(target.owner.id, elementType).find(
-        (candidate) => candidate.definition.key === target.propertyPath
-    );
-    return descriptor
-        ? {
-              kind: `element:${elementType}:${target.propertyPath}`,
-              definition: descriptor.definition,
-              presentation: descriptor.presentation,
-          }
-        : null;
+export interface MacroInputConfig {
+    options: MacroOptions;
+    anglePresentation?: PropertyPresentationCodec;
+    unit?: '°' | 'raw';
 }
 
 function inheritedOptions(
@@ -63,22 +38,41 @@ function inheritedOptions(
     return options;
 }
 
-export function effectiveMacroInputOptions(
+export function resolveMacroInput(
     macro: Pick<Macro, 'type' | 'options'>,
     targets: readonly PropertyTarget[],
     elements: ElementTypes
-): MacroOptions {
-    if (targets.length === 0) return macro.options;
-    const resolved = targets.map((target) => definitionForTarget(target, elements));
-    const first = resolved[0];
-    if (!first || resolved.some((entry) => !entry || entry.kind !== first.kind)) return macro.options;
+): MacroInputConfig {
+    const descriptors = targets.map((target) =>
+        descriptorForTarget(target, target.owner.kind === 'element' ? elements[target.owner.id]?.type : undefined)
+    );
+    const first = descriptors[0];
+    const config: MacroInputConfig = { options: macro.options };
+    if (macro.type === 'number') {
+        if (
+            first?.presentation.unit === '°' &&
+            descriptors.every((entry) => entry?.presentation === first.presentation)
+        ) {
+            config.anglePresentation = first.presentation;
+            config.unit = '°';
+        } else if (descriptors.some((entry) => entry?.presentation.unit === '°')) {
+            // Mixed targets share one canonical value, which node rotation consumes in radians.
+            config.unit = 'raw';
+        } else if (
+            first &&
+            descriptors.every((entry) => entry?.definition.type === 'number' && entry.definition.label.includes('(°)'))
+        ) {
+            config.unit = '°';
+        }
+    }
+    if (!first || descriptors.some((entry) => entry?.id !== first.id)) return config;
     const propertyType = first.definition.type === 'longString' ? 'string' : first.definition.type;
     if (macro.type !== propertyType && !(first.definition.type === 'file' && macro.type.startsWith('file-'))) {
-        return macro.options;
+        return config;
     }
-    const inherited = inheritedOptions(first.definition, first.presentation);
-    return {
-        ...inherited,
+    config.options = {
+        ...inheritedOptions(first.definition, first.presentation),
         ...Object.fromEntries(Object.entries(macro.options).filter(([, value]) => value !== undefined)),
     };
+    return config;
 }

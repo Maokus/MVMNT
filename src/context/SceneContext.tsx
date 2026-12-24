@@ -218,7 +218,7 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
             useSceneMetadataStore.getState().setDescription(options.description);
             useSceneMetadataStore.getState().setAuthor(options.author);
             try {
-                await menuBarActions.saveProject(true);
+                await menuBarActions.saveProject(true, { embedPlugins: options.embedPlugins });
             } finally {
                 closeExportModal();
             }

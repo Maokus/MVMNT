@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { FaLink, FaTrash, FaPlus, FaPen, FaGripVertical, FaFolderOpen } from 'react-icons/fa';
 import { useMacros } from '@context/MacroContext';
 import FontInput from '@workspace/forms/inputs/FontInput';
@@ -11,7 +11,9 @@ import { MACRO_CREATE_FAILED, MACRO_NAME_REQUIRED, MACRO_RENAME_FAILED } from '@
 import { useMacroAssignments } from '@state/scene';
 import type { MacroOptions } from '@state/scene/macros';
 import { useSceneStore } from '@state/sceneStore';
-import { effectiveMacroInputOptions } from './macroInputOptions';
+import { resolveMacroInput, type MacroInputConfig } from './macroInputOptions';
+import { parseNumberInput } from '@workspace/forms/inputs/numberInput';
+import type { PropertyTarget } from '@automation/types';
 
 interface MacroConfigProps {
     visualizer?: any; // Add visualizer prop to trigger rerenders
@@ -46,58 +48,137 @@ interface Macro {
 
 interface MacroAssignment {
     ownerLabel: string;
-    propertyPath: string;
+    target: PropertyTarget;
 }
 
-interface MacroNumberInputProps {
+const ASSIGNMENT_PREVIEW_LIMIT = 3;
+
+function formatAssignment({ ownerLabel, target }: MacroAssignment): string {
+    return `${ownerLabel} · ${target.propertyPath}`;
+}
+
+function MacroAssignmentList({ assignments }: { assignments: MacroAssignment[] }) {
+    const [expanded, setExpanded] = useState(false);
+    const listId = useId();
+    const remaining = assignments.length - ASSIGNMENT_PREVIEW_LIMIT;
+    if (!assignments.length) return <div className="macro-assignments">No assignments</div>;
+
+    const showAll = remaining > 0 && expanded;
+    const count = `${assignments.length} ${assignments.length === 1 ? 'assignment' : 'assignments'}`;
+    return (
+        <div className="macro-assignments flex items-start justify-between gap-2">
+            <div id={listId} className="min-w-0">
+                {showAll ? (
+                    <>
+                        <div>{count}</div>
+                        <ul className="[overflow-wrap:anywhere]">
+                            {assignments.map((assignment) => (
+                                <li key={JSON.stringify(assignment.target)}>{formatAssignment(assignment)}</li>
+                            ))}
+                        </ul>
+                    </>
+                ) : (
+                    <div className={remaining > 0 ? 'truncate' : '[overflow-wrap:anywhere]'}>
+                        {count}
+                        {': '}
+                        {assignments.slice(0, ASSIGNMENT_PREVIEW_LIMIT).map(formatAssignment).join(', ')}
+                    </div>
+                )}
+            </div>
+            {remaining > 0 && (
+                <Button
+                    variant="quiet"
+                    size="full"
+                    className="shrink-0 underline"
+                    aria-controls={listId}
+                    aria-expanded={showAll}
+                    onClick={() => setExpanded((previous) => !previous)}
+                >
+                    {showAll ? 'Less' : `+${remaining} more`}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+function MacroNumberInput({
+    macro,
+    config,
+    onCommit,
+}: {
     macro: Macro;
-    value: string;
-    onChange: (value: string) => void;
-    onBlur: () => void;
+    config: MacroInputConfig;
     onCommit: (value: number) => void;
-    onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
-}
+}) {
+    const { options, anglePresentation, unit } = config;
+    const [draft, setDraft] = useState<string | null>(null);
+    useEffect(() => setDraft(null), [macro.value, anglePresentation]);
 
-const MacroNumberInput: React.FC<MacroNumberInputProps> = ({ macro, value, onChange, onBlur, onCommit, onKeyDown }) => {
-    const numericStep =
-        typeof macro.options.step === 'number' && isFinite(macro.options.step) && macro.options.step > 0
-            ? macro.options.step
+    const toDisplay = (raw: number) =>
+        anglePresentation ? Number(Number(anglePresentation.toDisplay(raw)).toPrecision(15)) : raw;
+    const min = typeof options.min === 'number' ? toDisplay(options.min) : undefined;
+    const max = typeof options.max === 'number' ? toDisplay(options.max) : undefined;
+    const step =
+        typeof options.step === 'number' && Number.isFinite(options.step) && options.step > 0
+            ? toDisplay(options.step)
             : undefined;
-    const min = typeof macro.options.min === 'number' ? macro.options.min : undefined;
-    const max = typeof macro.options.max === 'number' ? macro.options.max : undefined;
-    const fallbackValue = typeof macro.value === 'number' ? macro.value : 0;
+    const display = toDisplay(typeof macro.value === 'number' ? macro.value : 0);
+    const displayValue = anglePresentation ? Number(display.toFixed(4)) : display;
+    const value = draft ?? String(displayValue);
 
-    const getCurrentValue = useCallback(() => {
-        const parsed = parseFloat(value);
-        if (!isNaN(parsed)) return parsed;
-        return fallbackValue;
-    }, [fallbackValue, value]);
-
+    const commitDisplay = (next: number) => {
+        if ((min !== undefined && next < min) || (max !== undefined && next > max)) return;
+        const canonical =
+            next === min
+                ? options.min
+                : next === max
+                  ? options.max
+                  : anglePresentation
+                    ? anglePresentation.fromDisplay(next)
+                    : next;
+        if (typeof canonical === 'number' && Number.isFinite(canonical)) onCommit(canonical);
+    };
     const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } = useNumberDrag({
-        step: numericStep,
+        step,
         min,
         max,
-        getCurrentValue,
-        onChange: onCommit,
+        getCurrentValue: () => parseNumberInput(value) ?? displayValue,
+        onChange: commitDisplay,
     });
 
     return (
-        <input
-            type="number"
-            value={value}
-            min={min}
-            max={max}
-            step={macro.options.step || 'any'}
-            onChange={(e) => onChange(e.target.value)}
-            onBlur={onBlur}
-            onKeyDown={onKeyDown}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerCancel}
-        />
+        <div className="macro-number-field">
+            <input
+                type="number"
+                aria-label={unit ? `${macro.name} (${unit === '°' ? 'degrees' : 'raw value'})` : macro.name}
+                title={
+                    unit === 'raw'
+                        ? 'Mixed assignments use the same raw value. Node rotation reads it in radians.'
+                        : undefined
+                }
+                value={value}
+                min={min}
+                max={max}
+                step={step ?? 'any'}
+                onChange={(event) => {
+                    const text = event.target.value;
+                    setDraft(text);
+                    const next = parseNumberInput(text);
+                    if (next !== null) commitDisplay(next);
+                }}
+                onBlur={() => setDraft(null)}
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                }}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerCancel}
+            />
+            {unit && <span aria-hidden="true">{unit}</span>}
+        </div>
     );
-};
+}
 
 const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = true }) => {
     const {
@@ -107,7 +188,6 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
         rename,
         reorder,
         delete: deleteMacro,
-        get,
         assignListener,
     } = useMacros();
     const storeAssignments = useMacroAssignments();
@@ -119,7 +199,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
             list.push({
                 ownerLabel:
                     entry.target.owner.kind === 'node' ? `Host node ${entry.target.owner.id}` : entry.target.owner.id,
-                propertyPath: entry.target.propertyPath,
+                target: entry.target,
             });
             map.set(entry.macroId, list);
         }
@@ -127,7 +207,6 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
     }, [storeAssignments]);
     const [macros, setMacros] = useState<Macro[]>(contextMacros as any);
     const [showCreateDialog, setShowCreateDialog] = useState(false);
-    const [inputValues, setInputValues] = useState<{ [key: string]: string }>({});
     const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
     const [macroNameDraft, setMacroNameDraft] = useState('');
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -166,17 +245,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
 
     // Update macros when the store-backed macro list changes
     const updateMacros = useCallback(() => {
-        const allMacros = contextMacros as any;
-        setMacros(allMacros);
-
-        // Initialize input values for number inputs
-        const newInputValues: { [key: string]: string } = {};
-        allMacros.forEach((macro: any) => {
-            if (macro.type === 'number') {
-                newInputValues[macro.name] = macro.value.toString();
-            }
-        });
-        setInputValues(newInputValues);
+        setMacros(contextMacros);
     }, [contextMacros]);
 
     const handleStartEditingName = useCallback((macroName: string) => {
@@ -322,48 +391,6 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
         }
     };
 
-    const handleNumberInputChange = (macroName: string, inputValue: string, options: Macro['options']) => {
-        console.log(`MacroConfig: Number input change for '${macroName}':`, inputValue);
-
-        // Update local input state immediately for responsive UI
-        setInputValues((prev) => ({
-            ...prev,
-            [macroName]: inputValue,
-        }));
-
-        // Try to parse and update the macro if valid
-        const numericValue = parseFloat(inputValue);
-        if (
-            !isNaN(numericValue) &&
-            (typeof options.min !== 'number' || numericValue >= options.min) &&
-            (typeof options.max !== 'number' || numericValue <= options.max)
-        ) {
-            console.log(`MacroConfig: Parsed numeric value for '${macroName}':`, numericValue);
-            const success = updateValue(macroName, numericValue);
-            if (!success) {
-                console.warn(`MacroConfig: Failed to update macro '${macroName}' with numeric value:`, numericValue);
-            } else {
-                // Trigger visualizer rerender when macro changes
-                if (visualizer && visualizer.invalidateRender) {
-                    visualizer.invalidateRender();
-                }
-            }
-        } else {
-            console.log(`MacroConfig: Invalid numeric value for '${macroName}':`, inputValue);
-        }
-    };
-
-    const handleNumberInputBlur = (macroName: string) => {
-        // On blur, ensure the input shows the actual macro value
-        const macro = get(macroName);
-        if (macro) {
-            setInputValues((prev) => ({
-                ...prev,
-                [macroName]: macro.value.toString(),
-            }));
-        }
-    };
-
     const handleFileInput = async (macroName: string, file: File | null) => {
         if (!file) return;
 
@@ -400,9 +427,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 `Macro "${macroName}" has no assignments.\n\nTo assign this macro to element properties, you'll need to select an element and look for the macro assignment options in the property editor.`
             );
         } else {
-            const assignmentsList = assignments
-                .map((a: MacroAssignment) => `• ${a.ownerLabel} · ${a.propertyPath}`)
-                .join('\n');
+            const assignmentsList = assignments.map((assignment) => `• ${formatAssignment(assignment)}`).join('\n');
             alert(`Macro "${macroName}" is assigned to:\n\n${assignmentsList}`);
         }
     };
@@ -508,13 +533,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
         );
     };
 
-    const renderMacroInput = (macro: Macro) => {
-        const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-            if (e.key === 'Enter') {
-                e.currentTarget.blur(); // This will deselect the input
-            }
-        };
-
+    const renderMacroInput = (macro: Macro, config: MacroInputConfig) => {
         const macroType = (typeof macro.type === 'string' ? macro.type.trim() : macro.type) as Macro['type'];
 
         switch (macroType) {
@@ -522,11 +541,8 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 return (
                     <MacroNumberInput
                         macro={macro}
-                        value={inputValues[macro.name] ?? macro.value.toString()}
-                        onChange={(val) => handleNumberInputChange(macro.name, val, macro.options)}
-                        onBlur={() => handleNumberInputBlur(macro.name)}
-                        onCommit={(next) => handleNumberInputChange(macro.name, next.toString(), macro.options)}
-                        onKeyDown={handleKeyDown}
+                        config={config}
+                        onCommit={(value) => handleUpdateMacroValue(macro.name, value)}
                     />
                 );
 
@@ -655,7 +671,9 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                                 stringMacroComposingRef.current = false;
                                 handleUpdateMacroValue(macro.name, (e.target as HTMLInputElement).value);
                             }}
-                            onKeyDown={handleKeyDown}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') event.currentTarget.blur();
+                            }}
                         />
                     );
                 })();
@@ -664,9 +682,9 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
 
     const renderMacroItem = (macro: Macro, index: number) => {
         const assignments = assignmentMap.get(macro.name) ?? [];
-        const options = effectiveMacroInputOptions(
+        const config = resolveMacroInput(
             macro,
-            storeAssignments.filter((entry) => entry.macroId === macro.name).map((entry) => entry.target),
+            assignments.map((assignment) => assignment.target),
             sceneElements
         );
         const isEditingName = editingMacroId === macro.name;
@@ -720,7 +738,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                             </div>
                         )}
                     </div>
-                    {renderMacroInput({ ...macro, options })}
+                    {renderMacroInput({ ...macro, options: config.options }, config)}
                     <div className="macro-actions">
                         <Button
                             variant="quiet"
@@ -742,16 +760,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                         </Button>
                     </div>
                 </div>
-                <div className="macro-assignments">
-                    {assignments.length > 0 ? (
-                        <small>
-                            {assignments.length} assignment(s):{' '}
-                            {assignments.map((a: MacroAssignment) => `${a.ownerLabel} · ${a.propertyPath}`).join(', ')}
-                        </small>
-                    ) : (
-                        <small>No assignments</small>
-                    )}
-                </div>
+                <MacroAssignmentList assignments={assignments} />
             </div>
         );
     };

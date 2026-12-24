@@ -553,9 +553,24 @@
         @apply flex gap-1;
     }
 
-    /* .btn-icon removed; migrated to inline classes */
+    .macro-number-field {
+        @apply relative min-w-0 flex-1;
+    }
+
+    .macro-number-field input {
+        @apply w-full min-w-0;
+    }
+
+    .macro-number-field input:has(+ span) {
+        @apply pr-11;
+    }
+
+    .macro-number-field > span {
+        @apply pointer-events-none absolute inset-y-0 right-6 flex items-center text-[11px] text-neutral-400;
+    }
+
     .macro-assignments {
-        @apply text-[11px] text-neutral-400 ml-[88px];
+        @apply ml-4 min-w-0 text-[11px] text-neutral-400;
     }
 
     .macro-create-dialog,
