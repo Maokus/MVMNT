@@ -11,7 +11,11 @@ import TempoLaneHeader from './TempoLaneHeader';
 import { isValueRangeWheel } from './valueRangeWheel';
 
 const originalTimeline = useTimelineStore.getState().timeline;
-const { timelineView: originalView, transport: originalTransport } = useTimelineStore.getState();
+const {
+    timelineView: originalView,
+    transport: originalTransport,
+    midiTimingImport: originalMidiTimingImport,
+} = useTimelineStore.getState();
 
 afterEach(() => {
     act(() =>
@@ -19,6 +23,7 @@ afterEach(() => {
             timeline: originalTimeline,
             timelineView: originalView,
             transport: originalTransport,
+            midiTimingImport: originalMidiTimingImport,
         })
     );
 });
@@ -205,6 +210,66 @@ describe('tempo keyframe selection', () => {
             const editor = screen.getByLabelText('Tempo point BPM').parentElement;
             expect(editor?.parentElement).toBe(chart.previousElementSibling);
         }
+    });
+});
+
+describe('tempo keyframe deletion shortcuts', () => {
+    const keyframes = [
+        { tick: 0, bpm: 120 },
+        { tick: 960, bpm: 160 },
+    ];
+
+    function renderWithSelectedPoint(tick: number) {
+        act(() =>
+            useTimelineStore.setState({
+                timeline: { ...originalTimeline, tempoAutomation: { enabled: true, keyframes } },
+            })
+        );
+        const { container } = render(
+            <TempoRangeProvider>
+                <TempoAutomationLane width={500} height={120} />
+            </TempoRangeProvider>
+        );
+        const point = container.querySelector(`[data-tempo-keyframe-tick="${tick}"]`)!;
+        fireEvent(point, new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+        fireEvent.pointerUp(window);
+        return screen.getByLabelText('Tempo automation lane');
+    }
+
+    it.each([
+        ['Backspace', 'Tempo point BPM'],
+        ['Delete', 'Tempo point BPM'],
+        ['Backspace', 'Tempo point tick'],
+        ['Delete', 'Tempo point tick'],
+    ])('leaves %s available for editing %s', (key, label) => {
+        renderWithSelectedPoint(960);
+        const input = screen.getByLabelText(label);
+        input.focus();
+
+        expect(fireEvent.keyDown(input, { key })).toBe(true);
+        expect(input).toHaveFocus();
+        expect(useTimelineStore.getState().timeline.tempoAutomation?.keyframes).toEqual(keyframes);
+    });
+
+    it.each(['Backspace', 'Delete'])('deletes the selected point on %s when the lane has focus', (key) => {
+        const lane = renderWithSelectedPoint(960);
+        expect(lane).toHaveFocus();
+
+        fireEvent.keyDown(lane, { key });
+
+        expect(screen.queryByLabelText('Tempo point BPM')).not.toBeInTheDocument();
+        expect(useTimelineStore.getState().timeline.tempoAutomation?.keyframes).toEqual([keyframes[0]]);
+    });
+
+    it.each(['Backspace', 'Delete'])('protects the selected base point on %s', (key) => {
+        const lane = renderWithSelectedPoint(0);
+        expect(lane).toHaveFocus();
+        expect(screen.getByLabelText('Tempo point BPM')).toHaveValue(120);
+
+        fireEvent.keyDown(lane, { key });
+
+        expect(screen.getByLabelText('Tempo point BPM')).toHaveValue(120);
+        expect(useTimelineStore.getState().timeline.tempoAutomation?.keyframes).toEqual(keyframes);
     });
 });
 

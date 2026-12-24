@@ -17,7 +17,7 @@ import {
     findKeyframeAtTick,
 } from './types';
 import type { AutomationChannel, AutomationKeyframe, PropertyOwner, PropertyTarget } from './types';
-import { selectAutomatedOwners, selectAutomationSceneNodes } from './selectors';
+import { selectAutomatedOwners, selectAutomationSceneNodes, supportsCurveEditor } from './selectors';
 
 /** Returns the automation channel for an element property, or null if not automated. */
 export function useAutomationChannel(elementId: string, propertyKey: string): AutomationChannel | null {
@@ -117,7 +117,15 @@ export function useAutomationExpanded(owner: PropertyOwner): boolean {
     );
 }
 
-/** Returns whether a channel's curve editor is expanded. */
-export function useCurveEditorExpanded(channelId: string): boolean {
-    return useSceneEditorStore(useCallback((state) => state.automationExpandedCurves.includes(channelId), [channelId]));
+export function useCurveEditor(channel: AutomationChannel | undefined) {
+    const id = channel && supportsCurveEditor(channel) ? channel.id : undefined;
+    const curveExpanded = useSceneEditorStore(
+        (state) => id !== undefined && state.automationExpandedCurves.includes(id)
+    );
+    const toggleCurve = useCallback(() => {
+        if (id === undefined) return;
+        const { automationExpandedCurves: ids, setAutomationExpandedCurves } = useSceneEditorStore.getState();
+        setAutomationExpandedCurves(ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
+    }, [id]);
+    return { curveExpanded, toggleCurve: id === undefined ? undefined : toggleCurve };
 }

@@ -14,7 +14,7 @@ import { useSceneStore } from '@state/sceneStore';
 import { useSceneEditorStore } from '@state/sceneEditorStore';
 import { useTimelineStore } from '@state/timelineStore';
 import { dispatchSceneCommand } from '@state/scene';
-import { useAutomationSceneNodes, useAutomationExpanded, useCurveEditorExpanded } from '@automation/hooks';
+import { useAutomationSceneNodes, useAutomationExpanded, useCurveEditor } from '@automation/hooks';
 import { useSelectionStore } from '@state/selectionStore';
 import { encodePropertyOwner } from '@automation/types';
 import type { AutomatedSceneNodeView } from '@automation/selectors';
@@ -191,7 +191,6 @@ const CurveRangeControls: React.FC<{ channelId: string; curveHeight: number }> =
 
 /** Channel row label with curve toggle and remove button. */
 const ChannelRow: React.FC<{ channelId: string }> = ({ channelId }) => {
-    const curveExpanded = useCurveEditorExpanded(channelId);
     const channel = useSceneStore(useCallback((s) => s.automation.channels[channelId], [channelId]));
     const seekTick = useTimelineStore((s) => s.seekTick);
     const curveHeight = useCurveHeight(channelId);
@@ -207,14 +206,7 @@ const ChannelRow: React.FC<{ channelId: string }> = ({ channelId }) => {
         ? (descriptorForTarget(channel.target, elementType) ?? fallbackDescriptor(channel.target, channel.valueType))
         : null;
 
-    const toggleCurve = useCallback(() => {
-        const editor = useSceneEditorStore.getState();
-        {
-            const list = editor.automationExpandedCurves;
-            const next = curveExpanded ? list.filter((id) => id !== channelId) : [...list, channelId];
-            editor.setAutomationExpandedCurves(next);
-        }
-    }, [channelId, curveExpanded]);
+    const { curveExpanded, toggleCurve } = useCurveEditor(channel);
 
     const goPrevKeyframe = useCallback(() => {
         if (!channel) return;
@@ -268,7 +260,7 @@ const ChannelRow: React.FC<{ channelId: string }> = ({ channelId }) => {
                         >
                             <FaAngleRight className="text-xs" />
                         </Button>
-                        {channel?.valueType !== 'string' && (
+                        {toggleCurve && (
                             <Button
                                 variant="icon"
                                 size="full"
@@ -299,7 +291,7 @@ const ChannelRow: React.FC<{ channelId: string }> = ({ channelId }) => {
                 </div>
             </AutomationViewportRow>
             {/* Curve editor spacer in left column — height synced with right-column curve pane */}
-            {curveExpanded && channel?.valueType !== 'string' && (
+            {curveExpanded && (
                 <AutomationViewportRow height={curveHeight}>
                     <CurveRangeControls channelId={channelId} curveHeight={curveHeight} />
                 </AutomationViewportRow>

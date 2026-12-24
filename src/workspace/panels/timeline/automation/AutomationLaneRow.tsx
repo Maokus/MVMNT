@@ -24,14 +24,13 @@ import { useFloating, autoUpdate, flip, shift, offset, FloatingPortal } from '@f
 import { useTickScale } from '../hooks/useTickScale';
 import { useTimelineStore } from '@state/timelineStore';
 import { useSceneStore } from '@state/sceneStore';
-import { useSceneEditorStore } from '@state/sceneEditorStore';
 import { useSelectionStore } from '@state/selectionStore';
 import { dispatchSceneCommand } from '@state/scene';
 import { CANONICAL_PPQ } from '@core/timing/ppq';
 import { quantizeSettingToBeats, type QuantizeSetting } from '@state/timeline/quantize';
 import { copyChannel, getClipboard } from '@automation/clipboard';
 import { useSnapTicks } from '../hooks/useSnapTicks';
-import { useCurveEditorExpanded } from '@automation/hooks';
+import { useCurveEditor } from '@automation/hooks';
 import type { AutomationChannel, AutomationKeyframe, SegmentInterpolation, HandleType } from '@automation/types';
 import { DEFAULT_SEGMENT_INTERPOLATION } from '@automation/interpolation-defaults';
 import InterpolationPicker from './InterpolationPicker';
@@ -116,16 +115,7 @@ const AutomationLaneRow: React.FC<AutomationLaneRowProps> = ({ channel, width })
     // -----------------------------------------------------------------------
     const snapTick = useSnapTicks();
 
-    // Toggle curve pane (same behavior as double-clicking the label)
-    const curveExpanded = useCurveEditorExpanded(channel.id);
-    const toggleCurve = useCallback(() => {
-        const editor = useSceneEditorStore.getState();
-        {
-            const list = editor.automationExpandedCurves;
-            const next = curveExpanded ? list.filter((id) => id !== channel.id) : [...list, channel.id];
-            editor.setAutomationExpandedCurves(next);
-        }
-    }, [channel.id, curveExpanded]);
+    const { toggleCurve } = useCurveEditor(channel);
 
     const isSelected = useCallback(
         (tick: number) => selectedKeyframes.some((k) => Math.abs(k.tick - tick) < 0.5),
@@ -447,7 +437,7 @@ const AutomationLaneRow: React.FC<AutomationLaneRowProps> = ({ channel, width })
     const handleDoubleClick = useCallback(
         (e: React.MouseEvent<SVGSVGElement>) => {
             e.stopPropagation();
-            toggleCurve();
+            toggleCurve?.();
         },
         [toggleCurve]
     );

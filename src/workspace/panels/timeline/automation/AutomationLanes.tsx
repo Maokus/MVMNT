@@ -14,7 +14,7 @@ import { useTimelineStore } from '@state/timelineStore';
 import { useSelectionStore } from '@state/selectionStore';
 import { useTickScale } from '../hooks/useTickScale';
 import { useSnapTicks } from '../hooks/useSnapTicks';
-import { useAutomationSceneNodes, useAutomationExpanded, useCurveEditorExpanded } from '@automation/hooks';
+import { useAutomationSceneNodes, useAutomationExpanded, useCurveEditor } from '@automation/hooks';
 import { dispatchSceneCommand } from '@state/scene';
 import { copySelectedKeyframes, getKeyframeSelClipboard } from '@automation/clipboard';
 import { AUTOMATION_HEADER_HEIGHT, AUTOMATION_ROW_HEIGHT, AUTOMATION_SEARCH_HEIGHT } from '../constants';
@@ -146,7 +146,7 @@ const HeaderKeyframes = React.memo(function HeaderKeyframes({
 
 /** Single channel lane + optional curve pane. */
 const ChannelLane: React.FC<{ channel: AutomationChannel; width: number }> = ({ channel, width }) => {
-    const curveExpanded = useCurveEditorExpanded(channel.id);
+    const { curveExpanded } = useCurveEditor(channel);
     const curveHeight = useCurveHeight(channel.id);
 
     const handleCurveDoubleClick = useCallback(() => {

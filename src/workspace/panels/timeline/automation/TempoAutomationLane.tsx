@@ -6,6 +6,7 @@ import { useSnapTicks } from '../hooks/useSnapTicks';
 import { CommandContextMenu } from '@workspace/components/CommandContextMenu';
 import { Button } from '@workspace/components/Button';
 import { useTempoRange } from '../context/tempoRangeContext';
+import { isEditableTarget } from '../utils/timelineNavUtils';
 import { isValueRangeWheel } from './valueRangeWheel';
 
 const DIAMOND_SIZE = 7;
@@ -226,7 +227,12 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
             className="relative h-full w-full outline-none"
             tabIndex={0}
             onKeyDown={(event) => {
-                if ((event.key === 'Delete' || event.key === 'Backspace') && selected && !isBasePoint(selected.tick)) {
+                if (
+                    (event.key === 'Delete' || event.key === 'Backspace') &&
+                    !isEditableTarget(event.target as Element | null) &&
+                    selected &&
+                    !isBasePoint(selected.tick)
+                ) {
                     event.preventDefault();
                     deleteSelected();
                 }

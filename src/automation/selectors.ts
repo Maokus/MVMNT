@@ -7,6 +7,10 @@ import { encodePropertyOwner } from './types';
 import { traverseSceneGraph, type SceneGraphState } from '@state/scene-graph';
 import { useSceneEditorStore } from '@state/sceneEditorStore';
 
+export function supportsCurveEditor(channel: AutomationChannel): boolean {
+    return channel.valueType === 'number' || channel.valueType === 'boolean' || channel.valueType === 'color';
+}
+
 /** Minimal store shape needed by these selectors (avoids importing the full store type). */
 interface AutomationStoreSlice {
     automation: { channels: Record<string, AutomationChannel> };
@@ -148,7 +152,7 @@ export function selectVisibleAutomationRowCount(state: AutomationStoreSlice): nu
             count += channels.length; // Channel rows
             // Count expanded curve editors
             for (const ch of channels) {
-                if (editor.automationExpandedCurves.includes(ch.id)) {
+                if (supportsCurveEditor(ch) && editor.automationExpandedCurves.includes(ch.id)) {
                     count += 4; // Curve editor takes ~4x the space of a regular row
                 }
             }
