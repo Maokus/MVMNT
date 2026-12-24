@@ -49,6 +49,7 @@ describe('native application menu', () => {
         const openGitHub = vi.fn();
         const template = applicationMenuTemplate('win32', stable, onCommand, openGitHub);
         const items = [...submenu(template, 'View'), ...submenu(template, 'help')];
+        expect(items.find(({ id }) => id === 'controls')?.label).toBe('Controls / Shortcuts… (?)');
         const menu = { getMenuItemById: (id: string) => items.find((item) => item.id === id) } as unknown as Menu;
         const panelItems = items.filter((item) => item.id?.startsWith('toggle-panel:'));
         expect(panelItems.map((item) => item.label)).toEqual(['Assets', 'Elements', 'Properties', 'Macros']);

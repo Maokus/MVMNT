@@ -7,6 +7,31 @@ export function PrivacyPage() {
     const consent = useAnalyticsConsent();
     const [identifier, setIdentifier] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
+    const [accountUuid, setAccountUuid] = useState<string | null>();
+
+    useEffect(() => {
+        if (consent !== 'granted') {
+            setAccountUuid(undefined);
+            return;
+        }
+        let active = true;
+        let unsubscribe: (() => void) | undefined;
+        void import('../lib/supabase')
+            .then(({ supabase }) => {
+                if (!active) return;
+                const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+                    if (active) setAccountUuid(session?.user.id ?? null);
+                });
+                unsubscribe = () => data.subscription.unsubscribe();
+            })
+            .catch(() => {
+                if (active) setAccountUuid(null);
+            });
+        return () => {
+            active = false;
+            unsubscribe?.();
+        };
+    }, [consent]);
 
     useEffect(() => {
         let active = true;
@@ -69,6 +94,11 @@ export function PrivacyPage() {
                                 Withdraw or decline
                             </button>
                         </div>
+                        {consent === 'granted' && accountUuid && (
+                            <p className="mt-3 text-xs text-neutral-400">
+                                Community account UUID <code className="break-all">{accountUuid}</code>
+                            </p>
+                        )}
                     </section>
 
                     <div className="grid gap-4 md:grid-cols-2">
@@ -86,6 +116,7 @@ export function PrivacyPage() {
                                     outcome.
                                 </li>
                                 <li>Sanitized renderer error type, fatal state, and stack locations.</li>
+                                <li>Rounded project opening times and a short sample of playback UI frame timing.</li>
                             </ul>
                         </section>
                         <section className="rounded border border-rose-800 bg-rose-950 p-5">
@@ -108,7 +139,10 @@ export function PrivacyPage() {
                             Supabase account UUID is used to connect events. PostHog processes these events in its EU
                             Cloud for 12 months.
                         </p>
-                        {identifier ? (
+                        {consent === 'granted' &&
+                        accountUuid !== undefined &&
+                        identifier &&
+                        identifier !== accountUuid ? (
                             <div className="mt-3 rounded border border-neutral-800 bg-neutral-950 p-3 text-sm">
                                 <p className="text-neutral-400">Analytics identifier</p>
                                 <code className="mt-1 block break-all text-neutral-200">{identifier}</code>

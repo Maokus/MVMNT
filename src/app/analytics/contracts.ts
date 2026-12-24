@@ -1,4 +1,4 @@
-export const ANALYTICS_POLICY_VERSION = '2026-08-17-v1';
+export const ANALYTICS_POLICY_VERSION = '2026-12-24-v2';
 export const ANALYTICS_CONSENT_STORAGE_KEY = 'mvmnt.analytics-consent.v1';
 
 export type AnalyticsConsentStatus = 'unknown' | 'granted' | 'denied';
@@ -45,6 +45,8 @@ export interface AnalyticsEventMap {
     };
     scene_element_added: { element_type: string };
     playback_started: EmptyProperties;
+    project_open_performance: { editor_ready_ms: number };
+    playback_performance: { ui_fps: number; frame_interval_p95_ms: number };
     template_applied: { entry_point: 'home' | 'workspace' | 'community' };
     export_started: {
         export_attempt_id: string;

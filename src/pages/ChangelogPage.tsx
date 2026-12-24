@@ -32,7 +32,7 @@ const ChangelogPage: React.FC = () => {
                                     'Dock, stack, reorder, and resize panels on all four edges. Drop guides show where your panel will land.',
                                     'The default layout gives Elements its own space, with Properties and Macros together below it. Selecting an element can bring Properties into view.',
                                     'New project menu with Rename, refreshed buttons and dialogs, and View and Help in the native desktop menu.',
-                                    'Zoom around your cursor, pan with a trackpad or middle mouse button, and use shortcuts to frame your selection. The new Controls guide has the full list.'
+                                    'Zoom around your cursor, pan with a trackpad or middle mouse button, and use shortcuts to frame your selection. The new Controls / Shortcuts guide has the full list.'
                                 ),
                                 group(
                                     'Scene editing',

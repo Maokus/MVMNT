@@ -69,4 +69,15 @@ describe('analytics runtime event schema', () => {
             stage: 'load',
         });
     });
+
+    it('accepts bounded performance summaries and rejects extra or invalid values', () => {
+        const frameTiming = { ui_fps: 60, frame_interval_p95_ms: 19 };
+        expect(validateAnalyticsEvent('playback_performance', frameTiming)).toEqual(frameTiming);
+        expect(validateAnalyticsEvent('project_open_performance', { editor_ready_ms: 450 })).toEqual({
+            editor_ready_ms: 450,
+        });
+        expect(validateAnalyticsEvent('playback_performance', { ...frameTiming, filename: 'private.mvt' })).toBeNull();
+        expect(validateAnalyticsEvent('playback_performance', { ...frameTiming, ui_fps: Infinity })).toBeNull();
+        expect(validateAnalyticsEvent('project_open_performance', { editor_ready_ms: 300_001 })).toBeNull();
+    });
 });

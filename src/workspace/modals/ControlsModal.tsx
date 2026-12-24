@@ -78,7 +78,7 @@ const sections = [
             ['⌘/Ctrl + O', 'Open'],
             ['⌘/Ctrl + N', 'New scene'],
             ['⌘/Ctrl + ,', 'Scene settings'],
-            ['?', 'Toggle controls'],
+            ['?', 'Toggle Controls / Shortcuts'],
             ['Ctrl + Shift + D', 'Toggle developer overlay (when enabled)'],
         ],
     },
@@ -120,7 +120,7 @@ export function ControlsModal({ onClose }: { onClose: () => void }) {
                 >
                     <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 py-2 pl-5 pr-3">
                         <h2 id="controls-title" className="m-0 text-lg font-semibold text-white">
-                            Controls
+                            Controls / Shortcuts
                         </h2>
                         <div className="flex items-center gap-2">
                             <kbd className="rounded border border-neutral-700 bg-neutral-800 px-1.5 py-0.5 font-mono text-xs text-neutral-300">
@@ -130,7 +130,7 @@ export function ControlsModal({ onClose }: { onClose: () => void }) {
                                 variant="icon-lg"
                                 size="full"
                                 onClick={onClose}
-                                aria-label="Close controls"
+                                aria-label="Close Controls / Shortcuts"
                                 aria-keyshortcuts="?"
                             >
                                 <FaTimes size={16} />

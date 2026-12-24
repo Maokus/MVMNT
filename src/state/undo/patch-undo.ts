@@ -212,13 +212,14 @@ class PatchUndoController implements UndoController {
     private exposeGlobals() {
         if (typeof window === 'undefined') return;
         try {
-            (window as any).__mvmntUndo = this;
-            if (!(window as any).getUndoStack) {
-                (window as any).getUndoStack = () => this.debugStack();
-            }
-            if (!(window as any).dumpUndo) {
-                (window as any).dumpUndo = (index?: number) => this.dump(index);
-            }
+            const win = window as typeof window & {
+                __mvmntUndo?: PatchUndoController;
+                getUndoStack?: () => ReturnType<PatchUndoController['debugStack']> | undefined;
+                dumpUndo?: (index?: number) => ReturnType<PatchUndoController['dump']> | undefined;
+            };
+            win.__mvmntUndo = this;
+            win.getUndoStack ??= () => win.__mvmntUndo?.debugStack();
+            win.dumpUndo ??= (index) => win.__mvmntUndo?.dump(index);
         } catch {
             /* non-fatal */
         }

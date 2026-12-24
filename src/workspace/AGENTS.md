@@ -78,10 +78,9 @@ Number drag interactions and other rapid updates use merge sessions to group con
 
 ### Adding Developer Overlay Section
 
-1. Create section component in `dev/developerOverlay/`
-2. Use `Section.tsx` wrapper for consistent styling and collapse behavior
-3. Import and integrate in `DeveloperOverlay.tsx` main component
-4. Add toggle state to `sectionsOpen` object
+1. Create the section component in `dev/`.
+2. Use the `Section.tsx` wrapper for consistent styling.
+3. Add the tab and its panel in `DeveloperOverlay.tsx`.
 
 ## Testing Considerations
 

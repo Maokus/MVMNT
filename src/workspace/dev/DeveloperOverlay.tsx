@@ -7,10 +7,15 @@ import { AudioDiagnosticsSection, AudioMemoryDiagnosticsSection } from './AudioD
 import { TelemetrySection, type TelemetryEvent, type TelemetryMetrics } from './TelemetrySection';
 import { TransportSection } from './TransportSection';
 import { UndoSection } from './UndoSection';
+import { PerformanceSection } from './PerformanceSection';
 import { PerspectiveDiagnosticsSection } from './PerspectiveDiagnosticsSection';
 import { useGlobalShortcut } from '@context/shortcuts/shortcutRegistry';
 import { isDeveloperOverlayShortcut } from '@context/shortcuts/overlayShortcuts';
 import { BUILD_INFO, shouldEnableDevelopmentTools } from '@app/build-info';
+
+const tabs = ['Transport', 'Performance', 'Scene', 'Timeline', 'Audio', 'Memory', 'Undo', 'Perspective'] as const;
+
+type DeveloperTab = (typeof tabs)[number];
 
 const MAX_RECENT_COMMANDS = 5;
 
@@ -55,27 +60,43 @@ export const DeveloperOverlay: React.FC = () => {
     const [sceneMetrics, dispatchSceneMetrics] = React.useReducer(metricsReducer, initialMetrics);
     const [timelineMetrics, dispatchTimelineMetrics] = React.useReducer(metricsReducer, initialMetrics);
     const commandId = React.useRef(0);
-    const [sectionsOpen, setSectionsOpen] = React.useState({
-        transport: true,
-        scene: false,
-        timeline: false,
-        audio: false,
-        audioMemory: false,
-        undo: false,
-        perspective: false,
+    const [activeTab, setActiveTab] = React.useState<DeveloperTab>('Transport');
+    const tabListRef = React.useRef<HTMLDivElement>(null);
+
+    useGlobalShortcut({
+        id: 'focused-control.developer-overlay-tabs',
+        domain: 'focused-control',
+        enabled: enabled && visible,
+        matches: (event) =>
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey &&
+            event.target instanceof Node &&
+            !!tabListRef.current?.contains(event.target) &&
+            ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key),
+        handle: (event) => {
+            const current = tabs.indexOf(activeTab);
+            const next =
+                event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : (current + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+            event.preventDefault();
+            setActiveTab(tabs[next]);
+            tabListRef.current?.querySelectorAll('button')[next]?.focus();
+            return true;
+        },
     });
 
-    const toggleSection = (key: keyof typeof sectionsOpen) => {
-        setSectionsOpen((prev) => ({ ...prev, [key]: !prev[key] }));
-    };
-
     React.useEffect(() => {
-        if (!enabled || !transportCoordinator) return;
+        if (!enabled || !visible || activeTab !== 'Transport') return;
         const unsubscribe = transportCoordinator.subscribe(() => forceRender());
         return () => {
             unsubscribe();
         };
-    }, [transportCoordinator, enabled]);
+    }, [transportCoordinator, enabled, visible, activeTab]);
 
     React.useEffect(() => {
         if (!enabled) return;
@@ -163,16 +184,36 @@ export const DeveloperOverlay: React.FC = () => {
         return null;
     }
 
-    const transportState = transportCoordinator.getState() as {
-        mode?: string;
-        source?: string;
-        lastDerivedTick?: number;
+    const panels: Record<DeveloperTab, React.ReactNode> = {
+        Transport: <TransportSection transportState={transportCoordinator.getState()} />,
+        Performance: <PerformanceSection />,
+        Scene: (
+            <TelemetrySection
+                title="Scene Telemetry"
+                metrics={sceneMetrics}
+                subtitle={`${sceneMetrics.totalCommands} cmds`}
+                emptyLabel="No scene commands yet."
+                maxRecent={3}
+            />
+        ),
+        Timeline: (
+            <TelemetrySection
+                title="Timeline Telemetry"
+                metrics={timelineMetrics}
+                subtitle={`${timelineMetrics.totalCommands} cmds`}
+                emptyLabel="No timeline commands yet."
+            />
+        ),
+        Audio: <AudioDiagnosticsSection />,
+        Memory: <AudioMemoryDiagnosticsSection />,
+        Undo: <UndoSection />,
+        Perspective: <PerspectiveDiagnosticsSection />,
     };
 
     return (
         <aside
             aria-labelledby="developer-overlay-title"
-            className="fixed bottom-4 right-4 z-[9999] flex max-h-[82dvh] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded border border-neutral-700 bg-neutral-900 text-xs text-neutral-200 shadow-xl"
+            className="fixed bottom-4 right-4 z-[9999] flex max-h-[82dvh] w-[500px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded border border-neutral-700 bg-[var(--twc-panel)] text-xs text-neutral-200 shadow-xl"
         >
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-800/60 px-3 py-2">
                 <h2 id="developer-overlay-title" className="text-sm font-semibold text-white">
@@ -183,46 +224,38 @@ export const DeveloperOverlay: React.FC = () => {
                 </kbd>
             </div>
 
-            <div className="space-y-2 overflow-y-auto p-3">
-                <TransportSection
-                    open={sectionsOpen.transport}
-                    onToggle={() => toggleSection('transport')}
-                    transportState={transportState}
-                />
-
-                <TelemetrySection
-                    title="Scene Telemetry"
-                    metrics={sceneMetrics}
-                    open={sectionsOpen.scene}
-                    onToggle={() => toggleSection('scene')}
-                    subtitle={`${sceneMetrics.totalCommands} cmds`}
-                    emptyLabel="No scene commands yet."
-                    maxRecent={3}
-                />
-
-                <TelemetrySection
-                    title="Timeline Telemetry"
-                    metrics={timelineMetrics}
-                    open={sectionsOpen.timeline}
-                    onToggle={() => toggleSection('timeline')}
-                    subtitle={`${timelineMetrics.totalCommands} cmds`}
-                    emptyLabel="No timeline commands yet."
-                />
-
-                <AudioDiagnosticsSection open={sectionsOpen.audio} onToggle={() => toggleSection('audio')} />
-
-                <AudioMemoryDiagnosticsSection
-                    open={sectionsOpen.audioMemory}
-                    onToggle={() => toggleSection('audioMemory')}
-                />
-
-                <UndoSection open={sectionsOpen.undo} onToggle={() => toggleSection('undo')} />
-
-                <PerspectiveDiagnosticsSection
-                    open={sectionsOpen.perspective}
-                    onToggle={() => toggleSection('perspective')}
-                />
+            <div className="ae-tab-strip node-inspector-tabs">
+                <div ref={tabListRef} role="tablist" aria-label="Developer diagnostics" className="ae-tab-scroll">
+                    {tabs.map((tab) => (
+                        <button
+                            key={tab}
+                            type="button"
+                            role="tab"
+                            id={`developer-tab-${tab}`}
+                            aria-controls={`developer-panel-${tab}`}
+                            aria-selected={activeTab === tab}
+                            tabIndex={activeTab === tab ? 0 : -1}
+                            className={`ae-tab${activeTab === tab ? ' ae-tab--active' : ''}`}
+                            onClick={() => setActiveTab(tab)}
+                        >
+                            {tab}
+                        </button>
+                    ))}
+                </div>
             </div>
+            {tabs.map((tab) => (
+                <div
+                    key={tab}
+                    role="tabpanel"
+                    id={`developer-panel-${tab}`}
+                    aria-labelledby={`developer-tab-${tab}`}
+                    hidden={activeTab !== tab}
+                    tabIndex={0}
+                    className="max-h-[min(48dvh,420px)] min-h-[min(12dvh,96px)] overflow-y-auto overscroll-contain outline-offset-[-2px]"
+                >
+                    {activeTab === tab ? panels[tab] : null}
+                </div>
+            ))}
         </aside>
     );
 };

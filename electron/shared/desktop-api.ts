@@ -211,6 +211,7 @@ export interface MvmntDesktopApi {
     app: {
         getVersion(): Promise<string>;
         getBuildInfo(): Promise<BuildInfo>;
+        getCpuUsage?(): Promise<number | null>;
         checkForUpdates(): Promise<UpdateCheckResult>;
         notify(title: string, body: string): void;
         fixDialogFocus(): void;

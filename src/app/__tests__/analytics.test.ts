@@ -142,7 +142,7 @@ describe('provider-neutral analytics service', () => {
         service.destroy();
     });
 
-    it('invalidates obsolete consent records', () => {
+    it('requires a fresh opt-in for a new policy and preserves earlier declines', () => {
         const { service } = createHarness();
         localStorage.setItem(
             ANALYTICS_CONSENT_STORAGE_KEY,
@@ -150,6 +150,12 @@ describe('provider-neutral analytics service', () => {
         );
 
         expect(service.getConsent()).toBe('unknown');
+
+        localStorage.setItem(
+            ANALYTICS_CONSENT_STORAGE_KEY,
+            JSON.stringify({ status: 'denied', policyVersion: 'old-policy', decidedAt: new Date().toISOString() })
+        );
+        expect(service.getConsent()).toBe('denied');
         service.destroy();
     });
 

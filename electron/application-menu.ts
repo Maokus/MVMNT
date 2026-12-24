@@ -72,8 +72,13 @@ export function applicationMenuTemplate(
             role: 'help',
             submenu: [
                 { id: 'help', label: 'Getting Started…', enabled: false, click: () => sendMenuCommand('help') },
-                // The renderer owns ? so typing it in a text field does not open Controls.
-                { id: 'controls', label: 'Controls… (?)', enabled: false, click: () => sendMenuCommand('controls') },
+                // The renderer owns ? so typing it in a text field does not open the shortcut guide.
+                {
+                    id: 'controls',
+                    label: 'Controls / Shortcuts… (?)',
+                    enabled: false,
+                    click: () => sendMenuCommand('controls'),
+                },
                 { label: 'Community…', click: () => sendMenuCommand('community') },
                 { type: 'separator' },
                 {

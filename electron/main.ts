@@ -1172,6 +1172,10 @@ function installIpcHandlers(): void {
     });
     ipcMain.handle('app:get-version', () => buildInfo.version);
     ipcMain.handle('app:get-build-info', () => buildInfo);
+    ipcMain.handle('app:get-cpu-usage', (event) => {
+        if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return null;
+        return app.getAppMetrics().reduce((total, metric) => total + metric.cpu.percentCPUUsage, 0);
+    });
     ipcMain.handle('app:check-for-updates', checkForUpdates);
     ipcMain.on('app:notify', (_event, title, body) => {
         if (typeof title !== 'string' || typeof body !== 'string') return;

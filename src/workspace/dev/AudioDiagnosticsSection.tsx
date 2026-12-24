@@ -234,19 +234,12 @@ const DiagnosticsList: React.FC<DiagnosticsListProps> = ({
     );
 };
 
-type AudioDiagnosticsSectionProps = {
-    open: boolean;
-    onToggle: () => void;
-};
-
-export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = ({ open, onToggle }) => {
+export function AudioMemoryDiagnosticsSection() {
     const audioCache = useTimelineStore((state) => state.audioCache);
     const audioFeatureCaches = useTimelineStore((state) => state.audioFeatureCaches);
     const memoryEvents = useAudioMemoryDiagnosticsStore((state) => state.events);
     const clearMemoryEvents = useAudioMemoryDiagnosticsStore((state) => state.clear);
     const loading = React.useSyncExternalStore(subscribeProjectLoadDiagnostics, getProjectLoadDiagnostics);
-
-    const [memoryOpen, setMemoryOpen] = React.useState(true);
 
     const memorySummary = React.useMemo(
         () => summarizeAudioMemory(audioCache ?? {}, audioFeatureCaches ?? {}),
@@ -258,8 +251,7 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
     return (
         <Section
             title="Memory and Import Diagnostics"
-            open={open}
-            onToggle={onToggle}
+
             subtitle={`${memorySummary.sourceCount} sources · ${formatBytes(memorySummary.retainedAudioBytes)}`}
         >
             {loading && (
@@ -282,8 +274,7 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
             )}
             <Section
                 title="Audio Memory"
-                open={memoryOpen}
-                onToggle={() => setMemoryOpen((prev) => !prev)}
+
                 subtitle={`${formatBytes(memorySummary.retainedAudioBytes)} retained`}
             >
                 <div style={{ display: 'grid', gap: 10, fontSize: 11 }}>
@@ -377,19 +368,14 @@ export const AudioMemoryDiagnosticsSection: React.FC<AudioDiagnosticsSectionProp
             </Section>
         </Section>
     );
-};
+}
 
-export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = ({ open, onToggle }) => {
+export function AudioDiagnosticsSection() {
     const intentsByElement = useAudioDiagnosticsStore((state) => state.intentsByElement);
     const diffs = useAudioDiagnosticsStore((state) => state.diffs);
     const audioFeatureCaches = useTimelineStore((state) => state.audioFeatureCaches);
     const audioFeatureCacheStatus = useTimelineStore((state) => state.audioFeatureCacheStatus);
 
-    const [audioSubSectionsOpen, setAudioSubSectionsOpen] = React.useState({
-        requests: true,
-        caches: true,
-        diagnostics: false,
-    });
     const [expandedRequests, setExpandedRequests] = React.useState<Record<string, boolean>>({});
     const [expandedCaches, setExpandedCaches] = React.useState<Record<string, boolean>>({});
     const [expandedDiagnostics, setExpandedDiagnostics] = React.useState<Record<string, boolean>>({});
@@ -428,10 +414,6 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
         });
     }, [diffs]);
 
-    const toggleAudioSubSection = (key: keyof typeof audioSubSectionsOpen) => {
-        setAudioSubSectionsOpen((prev) => ({ ...prev, [key]: !prev[key] }));
-    };
-
     const toggleExpanded = (updater: React.Dispatch<React.SetStateAction<Record<string, boolean>>>, key: string) => {
         updater((prev) => ({ ...prev, [key]: !prev[key] }));
     };
@@ -439,15 +421,13 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
     return (
         <Section
             title="Audio Features"
-            open={open}
-            onToggle={onToggle}
+
             subtitle={`${featureRequests.length} req · ${cacheEntries.length} caches`}
         >
             <div style={{ display: 'grid', gap: 12 }}>
                 <Section
                     title="Scene Requests"
-                    open={audioSubSectionsOpen.requests}
-                    onToggle={() => toggleAudioSubSection('requests')}
+
                     subtitle={`${featureRequests.length} active`}
                 >
                     {featureRequests.length ? (
@@ -630,8 +610,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
 
                 <Section
                     title="Feature Cache State"
-                    open={audioSubSectionsOpen.caches}
-                    onToggle={() => toggleAudioSubSection('caches')}
+
                     subtitle={`${cacheEntries.length} cached`}
                 >
                     {cacheEntries.length ? (
@@ -741,8 +720,7 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
                 {diffSummaries.length ? (
                     <Section
                         title="Cache Diagnostics"
-                        open={audioSubSectionsOpen.diagnostics}
-                        onToggle={() => toggleAudioSubSection('diagnostics')}
+
                         subtitle={`${diffSummaries.length} tracked`}
                     >
                         <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
@@ -902,4 +880,4 @@ export const AudioDiagnosticsSection: React.FC<AudioDiagnosticsSectionProps> = (
             </div>
         </Section>
     );
-};
+}

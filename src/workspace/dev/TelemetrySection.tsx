@@ -49,8 +49,6 @@ const renderRecentList = (events: TelemetryEvent[], emptyLabel: string) => {
 type TelemetrySectionProps = {
     title: string;
     metrics: TelemetryMetrics;
-    open: boolean;
-    onToggle: () => void;
     subtitle?: string;
     emptyLabel: string;
     maxRecent?: number;
@@ -59,8 +57,6 @@ type TelemetrySectionProps = {
 export const TelemetrySection: React.FC<TelemetrySectionProps> = ({
     title,
     metrics,
-    open,
-    onToggle,
     subtitle,
     emptyLabel,
     maxRecent,
@@ -69,7 +65,7 @@ export const TelemetrySection: React.FC<TelemetrySectionProps> = ({
     const average = formatAverage(metrics);
 
     return (
-        <Section title={title} open={open} onToggle={onToggle} subtitle={subtitle}>
+        <Section title={title} subtitle={subtitle}>
             <div>
                 Total commands: <span>{metrics.totalCommands}</span>
             </div>

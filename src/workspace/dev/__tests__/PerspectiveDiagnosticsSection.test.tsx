@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { PerspectiveDiagnosticsSection } from '../PerspectiveDiagnosticsSection';
 
 describe('PerspectiveDiagnosticsSection', () => {
@@ -24,7 +24,7 @@ describe('PerspectiveDiagnosticsSection', () => {
             }),
         };
 
-        render(<PerspectiveDiagnosticsSection open onToggle={vi.fn()} />);
+        render(<PerspectiveDiagnosticsSection />);
 
         expect(screen.getByText('Perspective Warp')).toBeInTheDocument();
         expect(screen.getByText(/2 warped · 1 fallback/)).toBeInTheDocument();

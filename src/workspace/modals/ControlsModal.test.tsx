@@ -42,7 +42,7 @@ describe('ControlsModal', () => {
         const opener = screen.getByRole('button', { name: 'controls' });
         opener.focus();
         fireEvent.keyDown(opener, { key: '?', code: 'Slash', shiftKey: true });
-        const dialog = screen.getByRole('dialog', { name: 'Controls' });
+        const dialog = screen.getByRole('dialog', { name: 'Controls / Shortcuts' });
         await waitFor(() => expect(dialog).toHaveFocus());
         fireEvent.keyDown(dialog, { key: 'a' });
         expect(editor).not.toHaveBeenCalled();
@@ -52,12 +52,12 @@ describe('ControlsModal', () => {
         fireEvent.keyDown(dialog, { key: '?', code: 'Slash', shiftKey: true, repeat: true });
         expect(dialog).toBeInTheDocument();
         fireEvent.keyDown(dialog, { key: '?', code: 'Slash', shiftKey: true });
-        expect(screen.queryByRole('dialog', { name: 'Controls' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: 'Controls / Shortcuts' })).not.toBeInTheDocument();
         await waitFor(() => expect(opener).toHaveFocus());
         unregister();
     });
 
-    it('lets the developer overlay toggle on and off while Controls stays open', () => {
+    it('lets the developer overlay toggle on and off while Controls / Shortcuts stays open', () => {
         render(
             <>
                 <Harness />
@@ -71,7 +71,7 @@ describe('ControlsModal', () => {
         );
         expect(screen.getByText('Development Overlay')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'controls' }));
-        const dialog = screen.getByRole('dialog', { name: 'Controls' });
+        const dialog = screen.getByRole('dialog', { name: 'Controls / Shortcuts' });
         const toggle = { key: 'D', code: 'KeyD', ctrlKey: true, shiftKey: true };
         fireEvent.keyDown(dialog, toggle);
         expect(screen.queryByText('Development Overlay')).not.toBeInTheDocument();
@@ -84,15 +84,15 @@ describe('ControlsModal', () => {
         render(<Harness />);
         fireEvent.click(screen.getByRole('button', { name: 'controls' }));
 
-        const dialog = screen.getByRole('dialog', { name: 'Controls' });
+        const dialog = screen.getByRole('dialog', { name: 'Controls / Shortcuts' });
         await waitFor(() => expect(dialog).toHaveFocus());
-        expect(screen.getByRole('button', { name: 'Close controls' })).not.toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Close Controls / Shortcuts' })).not.toHaveFocus();
     });
 
     it('labels preview reset, scaling, and pane-specific shortcuts', () => {
         render(<Harness />);
         fireEvent.click(screen.getByRole('button', { name: 'controls' }));
-        const dialog = screen.getByRole('dialog', { name: 'Controls' });
+        const dialog = screen.getByRole('dialog', { name: 'Controls / Shortcuts' });
         expect(dialog).toHaveTextContent('Shift + 0');
         expect(dialog).toHaveTextContent('Alt + drag scale handle');
         expect(dialog).toHaveTextContent('Copy / paste / cut clips (clip pane)');

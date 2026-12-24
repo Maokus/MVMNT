@@ -36,6 +36,10 @@ function empty(properties: UnknownProperties): Record<string, never> | null {
     return hasExactKeys(properties, []) ? {} : null;
 }
 
+function boundedInteger(value: unknown, min: number, max: number): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
 function singleString<K extends string>(key: K, values: Set<string>) {
     return (properties: UnknownProperties): Record<K, string> | null => {
         const value = properties[key];
@@ -131,6 +135,20 @@ const validators: Validators = {
             : null;
     },
     playback_started: empty,
+    project_open_performance: (properties) => {
+        const { editor_ready_ms } = properties;
+        return hasExactKeys(properties, ['editor_ready_ms']) && boundedInteger(editor_ready_ms, 0, 300_000)
+            ? { editor_ready_ms }
+            : null;
+    },
+    playback_performance: (properties) => {
+        const { ui_fps, frame_interval_p95_ms } = properties;
+        return hasExactKeys(properties, ['ui_fps', 'frame_interval_p95_ms']) &&
+            boundedInteger(ui_fps, 0, 1000) &&
+            boundedInteger(frame_interval_p95_ms, 1, 10_000)
+            ? { ui_fps, frame_interval_p95_ms }
+            : null;
+    },
     template_applied: singleString('entry_point', templateEntryPoints) as Validator<'template_applied'>,
     export_started: (properties) => {
         const base = exportBase(properties);

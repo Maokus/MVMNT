@@ -58,7 +58,8 @@ export function createAnalyticsService(options: CreateAnalyticsServiceOptions): 
             const parsed = JSON.parse(raw) as Partial<AnalyticsConsentRecord>;
             if (
                 (parsed.status !== 'granted' && parsed.status !== 'denied') ||
-                parsed.policyVersion !== ANALYTICS_POLICY_VERSION ||
+                typeof parsed.policyVersion !== 'string' ||
+                (parsed.status === 'granted' && parsed.policyVersion !== ANALYTICS_POLICY_VERSION) ||
                 typeof parsed.decidedAt !== 'string'
             ) {
                 return null;

@@ -48,7 +48,7 @@ describe('workspace native menu bridge', () => {
         expect(unsubscribe).toHaveBeenCalledOnce();
     });
 
-    it('routes native Help actions and lets ? open Controls outside text fields', () => {
+    it('routes native Help actions and lets ? open Controls / Shortcuts outside text fields', () => {
         const { rerender } = renderHook(({ open }) => useWorkspaceMenu(actions, open), {
             initialProps: { open: false },
         });

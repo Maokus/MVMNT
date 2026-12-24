@@ -7,14 +7,8 @@ type TransportState = {
     lastDerivedTick?: number;
 };
 
-type TransportSectionProps = {
-    open: boolean;
-    onToggle: () => void;
-    transportState: TransportState;
-};
-
-export const TransportSection: React.FC<TransportSectionProps> = ({ open, onToggle, transportState }) => (
-    <Section title="Transport" open={open} onToggle={onToggle}>
+export const TransportSection: React.FC<{ transportState: TransportState }> = ({ transportState }) => (
+    <Section title="Transport">
         <div>
             Mode: <span style={{ color: '#4ade80' }}>{transportState.mode ?? '—'}</span>
         </div>

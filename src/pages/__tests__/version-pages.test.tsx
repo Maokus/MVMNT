@@ -141,7 +141,7 @@ describe('version pages', () => {
                 'ivlayz',
                 'joserizzal',
             ]);
-            expect(screen.getByText(/yuuntal made the modular layout system/)).toBeInTheDocument();
+            expect(screen.getByText(/yuuntal has contributed/i)).toBeInTheDocument();
             expect(credits.getByRole('link', { name: 'Djeb' })).toHaveAttribute(
                 'href',
                 'https://www.youtube.com/@djebrayass'

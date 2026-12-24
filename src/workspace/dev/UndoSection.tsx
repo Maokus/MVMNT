@@ -27,28 +27,17 @@ const collectUndoSummary = (): UndoSummary | null => {
     if (typeof window === 'undefined') return null;
     const win = window as typeof window & {
         __mvmntUndo?: {
-            debugStack?: () => UndoDebugInfo;
-            canUndo?: () => boolean;
-            canRedo?: () => boolean;
+            debugStack: () => UndoDebugInfo;
+            canUndo: () => boolean;
+            canRedo: () => boolean;
         };
-        getUndoStack?: () => UndoDebugInfo;
     };
     const controller = win.__mvmntUndo;
-    let info: UndoDebugInfo | null = null;
-    try {
-        if (typeof win.getUndoStack === 'function') {
-            info = win.getUndoStack();
-        } else if (controller?.debugStack) {
-            info = controller.debugStack();
-        }
-    } catch {
-        info = null;
-    }
-    if (!info) return null;
+    if (!controller) return null;
     return {
-        info,
-        canUndo: !!controller?.canUndo?.(),
-        canRedo: !!controller?.canRedo?.(),
+        info: controller.debugStack(),
+        canUndo: controller.canUndo(),
+        canRedo: controller.canRedo(),
     };
 };
 
@@ -62,12 +51,7 @@ const formatAge = (ms: number | undefined) => {
     return `${hours.toFixed(1)}h ago`;
 };
 
-type UndoSectionProps = {
-    open: boolean;
-    onToggle: () => void;
-};
-
-export const UndoSection: React.FC<UndoSectionProps> = ({ open, onToggle }) => {
+export function UndoSection() {
     const [undoSummary, setUndoSummary] = React.useState<UndoSummary | null>(() => collectUndoSummary());
 
     React.useEffect(() => {
@@ -81,7 +65,7 @@ export const UndoSection: React.FC<UndoSectionProps> = ({ open, onToggle }) => {
     }, []);
 
     return (
-        <Section title="Undo Stack" open={open} onToggle={onToggle}>
+        <Section title="Undo Stack">
             {undoSummary ? (
                 <div style={{ display: 'grid', gap: 8 }}>
                     <div>
@@ -138,4 +122,4 @@ export const UndoSection: React.FC<UndoSectionProps> = ({ open, onToggle }) => {
             )}
         </Section>
     );
-};
+}

@@ -6,6 +6,7 @@ import { registerTimelineCommandListener } from '@state/timeline';
 import { useTimelineStore } from '@state/timelineStore';
 import { analytics, completePendingDocumentAnalytics } from './analytics';
 import { useAnalyticsConsent } from './useAnalyticsConsent';
+import { useWorkspacePerformanceAnalytics } from './analytics/workspace-performance';
 
 const screens = {
     '/': 'home',
@@ -18,6 +19,7 @@ const screens = {
 } as const;
 
 export function AnalyticsBootstrap() {
+    useWorkspacePerformanceAnalytics();
     const location = useLocation();
     const consent = useAnalyticsConsent();
 

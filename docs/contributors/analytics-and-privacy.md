@@ -6,11 +6,12 @@ PostHog identifier, or make a PostHog request.
 
 ## Privacy contract
 
-- Consent policy version: `2026-08-17-v1`.
+- Consent policy version `2026-12-24-v2` includes opt-in performance measurements. Previous grants
+  require a fresh opt-in, and previous declines carry forward.
 - Event and error retention: 12 months.
 - Signed-in identity: Supabase account UUID only.
 - Disabled features: autocapture, automatic page views and leaves, session replay, heatmaps,
-  surveys, performance capture, console capture, dead/rage clicks, and feature flags.
+  surveys, automatic performance capture, console capture, dead/rage clicks, and feature flags.
 - Prohibited data: email, username, scene or file names, paths, URLs and query strings, MIDI/audio/
   image/font contents, free-form content, plugin UIDs, passwords, tokens, and raw commands.
 - Development builds stay disabled unless `VITE_PUBLIC_POSTHOG_ENABLE_DEVELOPMENT=true` and a
@@ -35,17 +36,18 @@ remain present for events to be accepted.
 
 ## Event catalog
 
-| Area       | Events                                                                                                                                                   | Safe properties                                                                                              |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Consent    | `analytics_consent_granted`, `analytics_consent_withdrawn`                                                                                               | policy version                                                                                               |
-| Navigation | `app_opened`, `screen_viewed`                                                                                                                            | allowlisted screen                                                                                           |
-| Tutorial   | start, bounded step completion, completion, dismissal, setup failure                                                                                     | fixed step and failure-stage labels only                                                                     |
-| Activation | `document_created`, `document_opened`, `independent_project_started`, `media_imported`, `media_import_failed`, `scene_element_added`, `playback_started` | entry point, source, media type, bounded import stage, built-in element type or `plugin`                     |
-| Creation   | `template_applied`, `document_saved`, `document_operation_failed`                                                                                        | entry point, save mode, operation, failure category                                                          |
-| Export     | `export_started`, `export_completed`, `export_failed`, `export_cancelled`                                                                                | random attempt UUID, format, audio/transparency flags, execution mode, bounded duration and failure category |
-| Community  | sign-up/sign-in/sign-out, item download/open/install/upload/rating                                                                                       | item type and numeric rating only                                                                            |
-| Plugins    | `plugin_operation_failed`                                                                                                                                | install/upgrade and download/load stage only                                                                 |
-| Errors     | provider-neutral renderer exception report                                                                                                               | error type, fatal state, mechanism, sanitized stack coordinates                                              |
+| Area        | Events                                                                                                                                                   | Safe properties                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Consent     | `analytics_consent_granted`, `analytics_consent_withdrawn`                                                                                               | policy version                                                                                               |
+| Navigation  | `app_opened`, `screen_viewed`                                                                                                                            | allowlisted screen                                                                                           |
+| Tutorial    | start, bounded step completion, completion, dismissal, setup failure                                                                                     | fixed step and failure-stage labels only                                                                     |
+| Activation  | `document_created`, `document_opened`, `independent_project_started`, `media_imported`, `media_import_failed`, `scene_element_added`, `playback_started` | entry point, source, media type, bounded import stage, built-in element type or `plugin`                     |
+| Creation    | `template_applied`, `document_saved`, `document_operation_failed`                                                                                        | entry point, save mode, operation, failure category                                                          |
+| Export      | `export_started`, `export_completed`, `export_failed`, `export_cancelled`                                                                                | random attempt UUID, format, audio/transparency flags, execution mode, bounded duration and failure category |
+| Community   | sign-up/sign-in/sign-out, item download/open/install/upload/rating                                                                                       | item type and numeric rating only                                                                            |
+| Plugins     | `plugin_operation_failed`                                                                                                                                | install/upgrade and download/load stage only                                                                 |
+| Performance | `project_open_performance`, `playback_performance`                                                                                                       | rounded editor-ready time, UI frames per second, and 95th-percentile UI frame interval                       |
+| Errors      | provider-neutral renderer exception report                                                                                                               | error type, fatal state, mechanism, sanitized stack coordinates                                              |
 
 The PostHog adapter maps renderer exception reports to `$exception` only at its boundary. Milestone
 events derived from command telemetry must require success, reject transient commands,
@@ -59,6 +61,11 @@ terminal status, including background setup time. Missing or invalid timestamps 
 Tutorial `render` completion means rendering started, not that the export succeeded; successful
 export is measured separately. Tutorial progress and independent-project starts never include
 scene content or project identifiers.
+
+Successful project opens report editor-ready time rounded to 50 ms and capped at five minutes.
+Playback reports one five-second foreground sample per app session. The sample is discarded if
+playback pauses or the window is hidden before it completes. Both events require analytics
+consent. Automation and background export windows do not contribute performance samples.
 
 ## PostHog project configuration
 
@@ -112,7 +119,11 @@ is pinned in the production project. It shows:
 
 The [MVMNT Workflow Diagnostics dashboard](https://eu.posthog.com/project/250591/dashboard/992915)
 shows tutorial steps, media and plugin failure stages, export duration, and release health. The
-independent-project funnel links events by opted-in user within 30 days, not by project file.
+performance insights show median and p95 project opening time, median playback UI FPS, and the
+median of the playback samples' p95 frame intervals. Weeks without samples display zero.
+Performance data starts with builds that include these events and users who opt in.
+
+The independent-project funnel links events by opted-in user within 30 days, not by project file.
 Tutorial, independent-project, duration, and failure-stage events are absent from older builds;
 filter by `app_version` when comparing releases.
 
