@@ -22,37 +22,64 @@ describe('ExportProgressOverlay', () => {
     it('collapses active exports instead of closing them and can expand again', () => {
         act(() => useExportJobStore.setState({ jobs: [activeJob] }));
         const onClose = vi.fn();
+        const onCancel = vi.fn();
 
-        render(<ExportProgressOverlay progress={42} text="Rendering frame 42" kind="video" onClose={onClose} />);
+        render(
+            <ExportProgressOverlay
+                progress={42}
+                text="Rendering frame 42"
+                kind="video"
+                onClose={onClose}
+                onCancel={onCancel}
+            />
+        );
 
-        fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
 
         expect(onClose).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Expand export progress' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
         expect(screen.getByRole('progressbar', { name: 'Export progress' })).toHaveAttribute('aria-valuenow', '42');
-        expect(screen.queryByText('Rendering frame 42')).not.toBeInTheDocument();
-        expect(screen.queryByText('Test scene')).not.toBeInTheDocument();
+        expect(screen.getByText('Rendering frame 42')).not.toBeVisible();
+        expect(screen.getByText('Test scene')).not.toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Close export progress' })).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Expand export progress' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
 
-        expect(screen.getByRole('button', { name: 'Hide' })).toBeInTheDocument();
-        expect(screen.getByText('Rendering frame 42')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByText('Rendering frame 42')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(onCancel).toHaveBeenCalledExactlyOnceWith(activeJob.id);
     });
 
-    it('collapses completed exports and provides a close control when expanded', () => {
+    it('keeps completed exports dismissible when collapsed', () => {
         const onClose = vi.fn();
         render(<ExportProgressOverlay progress={100} text="Export complete" kind="video" onClose={onClose} />);
 
         expect(screen.getByRole('button', { name: 'Close export progress' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
 
         expect(onClose).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Expand export progress' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Expand' })).toBeVisible();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Expand export progress' }));
         fireEvent.click(screen.getByRole('button', { name: 'Close export progress' }));
 
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('targets the current render even when newer jobs fill the visible list', () => {
+        const onCancel = vi.fn();
+        const finishedJobs = Array.from({ length: 4 }, (_, index) => ({
+            ...activeJob,
+            id: `completed-${index}`,
+            status: 'completed',
+        }));
+        act(() => useExportJobStore.setState({ jobs: [...finishedJobs, activeJob] }));
+        render(<ExportProgressOverlay progress={42} text="Rendering" onClose={vi.fn()} onCancel={onCancel} />);
+
+        expect(screen.queryByRole('button', { name: 'Close export progress' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(onCancel).toHaveBeenCalledExactlyOnceWith(activeJob.id);
     });
 
     it('shows the recorded failure reason for a failed job', () => {

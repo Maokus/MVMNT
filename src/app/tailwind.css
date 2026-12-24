@@ -1561,7 +1561,7 @@
     }
 
     .scene-node-selection-count {
-        @apply min-w-0 flex-1 truncate px-1 text-[10px] text-neutral-500;
+        @apply min-w-0 flex-1 truncate px-2 text-[11px] text-neutral-400;
     }
 
     .scene-node-toolbar button,
@@ -1572,10 +1572,6 @@
 
     .scene-node-toolbar button.is-danger:hover {
         @apply border-red-400/30 bg-red-500/15 text-red-200;
-    }
-
-    .scene-node-column-hint {
-        @apply flex h-5 items-center gap-1 border-b border-white/[0.05] px-2 text-[9px] uppercase tracking-wider text-neutral-600;
     }
 
     .scene-node-row {
@@ -1657,7 +1653,7 @@
     }
 
     .scene-node-kind {
-        @apply inline-flex h-4 w-4 items-center justify-center text-[10px] text-neutral-500;
+        @apply col-start-2 inline-flex h-4 w-4 items-center justify-center text-[10px] text-neutral-500;
     }
 
     .scene-node-element-icon {

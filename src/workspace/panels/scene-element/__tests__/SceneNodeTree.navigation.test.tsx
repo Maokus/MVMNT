@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFlatSceneGraph } from '@state/scene-graph';
+import { createFlatSceneGraph, groupSceneNodes } from '@state/scene-graph';
 import { useSceneStore } from '@state/sceneStore';
 import { useSelectionStore } from '@state/selectionStore';
 import { SceneNodeTree } from '../SceneNodeTree';
@@ -27,6 +27,36 @@ describe('SceneNodeTree keyboard navigation', () => {
             expandedNodeIds: {},
             activeTarget: 'none',
         });
+    });
+
+    it('shows disclosures only on groups and omits the Front header', () => {
+        const graph = groupSceneNodes(
+            createFlatSceneGraph(['child', 'standalone']),
+            ['element:child'],
+            'group:test',
+            'Group'
+        );
+        useSceneStore.setState({ graph });
+        render(<SceneNodeTree />);
+
+        expect(screen.queryByText('Front', { exact: true })).not.toBeInTheDocument();
+        const standalone = screen.getByRole('treeitem', { name: /standalone/i });
+        expect(standalone.querySelector('.scene-node-disclosure')).toBeNull();
+
+        const group = within(screen.getByText('Group', { selector: '.scene-node-name' }).closest('[role="treeitem"]')!);
+        fireEvent.click(group.getByRole('button', { name: 'Collapse group' }));
+        expect(screen.queryByText('child')).not.toBeInTheDocument();
+        fireEvent.click(group.getByRole('button', { name: 'Expand group' }));
+        expect(screen.getByText('child')).toBeInTheDocument();
+    });
+
+    it('shows the empty-scene message without a redundant selection status', () => {
+        render(<SceneNodeTree />);
+        expect(screen.getByText('No selection')).toBeVisible();
+
+        act(() => useSceneStore.setState({ graph: createFlatSceneGraph([]) }));
+        expect(screen.getByText('No elements in scene')).toBeVisible();
+        expect(screen.queryByText('No selection')).not.toBeInTheDocument();
     });
 
     it('moves the active row down with ArrowDown', () => {

@@ -7,7 +7,6 @@ import {
     FaEye,
     FaEyeSlash,
     FaFolder,
-    FaLayerGroup,
     FaLock,
     FaObjectGroup,
     FaObjectUngroup,
@@ -326,7 +325,7 @@ function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: 
                 }}
                 onDrop={drop}
             >
-                {node.kind === 'group' ? (
+                {node.kind === 'group' && (
                     <button
                         className="scene-node-disclosure"
                         aria-label={expanded ? 'Collapse group' : 'Expand group'}
@@ -341,8 +340,6 @@ function NodeRowImpl({ graph, node, siblingIds, depth, renderChildren = true }: 
                     >
                         {expanded ? <FaChevronDown /> : <FaChevronRight />}
                     </button>
-                ) : (
-                    <span className="scene-node-disclosure" aria-hidden="true" />
                 )}
                 <span className="scene-node-kind" title={elementName ?? undefined} aria-hidden="true">
                     {node.kind === 'group' ? (
@@ -632,7 +629,9 @@ export function SceneNodeTree() {
         >
             <div className="scene-node-toolbar" role="toolbar" aria-label="Scene hierarchy actions">
                 <span className="scene-node-selection-count">
-                    {selectedNodeIds.length ? `${selectedNodeIds.length} selected` : 'No selection'}
+                    {selectedNodeIds.length
+                        ? `${selectedNodeIds.length} selected`
+                        : flatRows.length > 0 && 'No selection'}
                 </span>
                 <button
                     disabled={!canGroup}
@@ -677,10 +676,9 @@ export function SceneNodeTree() {
                     onClose={() => setMenuPosition(null)}
                 />
             ) : null}
-            <div className="scene-node-column-hint" aria-hidden="true">
-                <FaLayerGroup /> <span>Front</span>
-            </div>
-            {flatRows.length === 0 ? <div className="no-selection">No elements in scene</div> : null}
+            {flatRows.length === 0 && (
+                <p className="px-3 py-4 text-center text-xs text-neutral-400">No elements in scene</p>
+            )}
             <div
                 ref={listRef}
                 className="scene-node-virtual-list"

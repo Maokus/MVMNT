@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { FaFilm, FaImage, FaDownload } from 'react-icons/fa';
+import React, { useId, useState } from 'react';
+import { FaChevronDown, FaChevronUp, FaDownload, FaFilm, FaImage, FaTimes } from 'react-icons/fa';
 import { Button } from '@workspace/components/Button';
 import { ProgressBar } from '@workspace/components/ProgressBar';
 import { isExportJobActive, useExportJobStore } from '@export/jobs';
@@ -29,11 +29,11 @@ const ExportProgressOverlay: React.FC<ProgressOverlayProps> = ({
     onRemove,
 }) => {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    const detailsId = useId();
     const jobs = useExportJobStore((state) => state.jobs);
     const visibleJobs = jobs.slice(0, 4);
-    const active =
-        visibleJobs.find((job) => isExportJobActive(job.status) && job.status !== 'queued') ??
-        visibleJobs.find((job) => isExportJobActive(job.status));
+    const activeJobs = jobs.filter((job) => isExportJobActive(job.status));
+    const active = activeJobs.find((job) => job.status !== 'queued') ?? activeJobs[0];
     const downloadDiagnostics = async () => {
         const version = (await window.mvmntDesktop?.app.getVersion().catch(() => 'unknown')) ?? 'web';
         const blob = new Blob([JSON.stringify(createExportDiagnostics(jobs, version), null, 2)], {
@@ -51,62 +51,58 @@ const ExportProgressOverlay: React.FC<ProgressOverlayProps> = ({
         <>
             <div className="fixed bottom-4 right-4 z-[10000] w-[420px] max-w-[calc(100vw-2rem)]">
                 <div className="border rounded p-4 text-left  [background-color:var(--twc-menubar)] [border-color:var(--twc-border)]">
-                    <div className={`flex items-center justify-between${isCollapsed ? ' mb-2' : ' mb-3'}`}>
-                        <div className="flex min-w-0 items-center gap-2">
-                            {!active && !isCollapsed && (
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                        <h3 className="flex min-w-0 items-center gap-1.5 font-semibold text-white">
+                            {kind === 'video' ? (
+                                <FaFilm size={14} className="shrink-0" aria-hidden="true" />
+                            ) : (
+                                <FaImage size={14} className="shrink-0" aria-hidden="true" />
+                            )}
+                            <span className="truncate">
+                                {kind === 'video' ? 'Exporting Video' : 'Exporting PNG Sequence'}
+                            </span>
+                        </h3>
+                        <div className="flex shrink-0 items-center gap-1">
+                            <Button
+                                variant="ghost"
+                                className="inline-flex items-center gap-1.5"
+                                onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+                                aria-controls={detailsId}
+                                aria-expanded={!isCollapsed}
+                            >
+                                {isCollapsed ? 'Expand' : 'Collapse'}
+                                {isCollapsed ? (
+                                    <FaChevronDown size={9} aria-hidden="true" />
+                                ) : (
+                                    <FaChevronUp size={9} aria-hidden="true" />
+                                )}
+                            </Button>
+                            {!active && (
                                 <Button
-                                    variant="faint"
+                                    variant="icon"
                                     size="full"
                                     onClick={onClose}
                                     aria-label="Close export progress"
+                                    title="Close export progress"
                                 >
-                                    ×
+                                    <FaTimes size={12} aria-hidden="true" />
                                 </Button>
                             )}
-                            <h3 className="flex items-center gap-1.5 truncate font-semibold text-white">
-                                {kind === 'video' ? (
-                                    <>
-                                        <FaFilm size={14} aria-hidden="true" /> Exporting Video
-                                    </>
-                                ) : (
-                                    <>
-                                        <FaImage size={14} aria-hidden="true" /> Exporting PNG Sequence
-                                    </>
-                                )}
-                            </h3>
                         </div>
-                        {isCollapsed ? (
-                            <Button
-                                variant="faint"
-                                size="full"
-                                onClick={() => setIsCollapsed(false)}
-                                aria-label="Expand export progress"
-                            >
-                                Expand
-                            </Button>
-                        ) : (
-                            <Button variant="faint" size="full" onClick={() => setIsCollapsed(true)}>
-                                Hide
-                            </Button>
-                        )}
                     </div>
 
                     <div className={isCollapsed ? '' : ' mb-2'}>
                         <ProgressBar value={progress} label="Export progress" />
                     </div>
 
-                    {!isCollapsed &&
-                        (!downloadUrl ? (
-                            <div className="mb-5">
+                    <div id={detailsId} hidden={isCollapsed}>
+                        {!downloadUrl ? (
+                            <div>
                                 <div className="text-xs text-neutral-300 mb-2">{text}</div>
                                 <div className="flex justify-between items-center text-xs text-neutral-400">
-                                    <span>
-                                        {active
-                                            ? `${visibleJobs.filter((job) => isExportJobActive(job.status)).length} active/queued`
-                                            : 'Finishing…'}
-                                    </span>
+                                    <span>{active ? `${activeJobs.length} active/queued` : 'Finishing…'}</span>
                                     {active && onCancel && (
-                                        <Button variant="danger" size="full" onClick={() => onCancel(active.id)}>
+                                        <Button variant="danger-outline" onClick={() => onCancel(active.id)}>
                                             Cancel
                                         </Button>
                                     )}
@@ -126,44 +122,49 @@ const ExportProgressOverlay: React.FC<ProgressOverlayProps> = ({
                                     Close
                                 </Button>
                             </div>
-                        ))}
-                    {!isCollapsed && visibleJobs.length > 0 && (
-                        <div className="mt-3 pt-3 border-t border-neutral-800 space-y-1">
-                            {visibleJobs.map((job) => (
-                                <div key={job.id} className="min-w-0 text-xs">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="truncate">{job.outputName ?? job.snapshot.sceneName}</span>
-                                        <span className="opacity-60 capitalize">{job.status}</span>
-                                        {job.outputId && onReveal && (
-                                            <Button variant="faint" size="full" onClick={() => onReveal(job.outputId!)}>
-                                                Reveal
-                                            </Button>
-                                        )}
-                                        {!isExportJobActive(job.status) && onRemove && (
-                                            <Button variant="faint" size="full" onClick={() => onRemove(job.id)}>
-                                                ×
-                                            </Button>
+                        )}
+                        {visibleJobs.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-neutral-800 space-y-1">
+                                {visibleJobs.map((job) => (
+                                    <div key={job.id} className="min-w-0 text-xs">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate">{job.outputName ?? job.snapshot.sceneName}</span>
+                                            <span className="opacity-60 capitalize">{job.status}</span>
+                                            {job.outputId && onReveal && (
+                                                <Button
+                                                    variant="faint"
+                                                    size="full"
+                                                    onClick={() => onReveal(job.outputId!)}
+                                                >
+                                                    Reveal
+                                                </Button>
+                                            )}
+                                            {!isExportJobActive(job.status) && onRemove && (
+                                                <Button variant="faint" size="full" onClick={() => onRemove(job.id)}>
+                                                    ×
+                                                </Button>
+                                            )}
+                                        </div>
+                                        {job.status === 'failed' && job.error && (
+                                            <div className="mt-1 truncate text-red-300" title={job.error}>
+                                                {job.error}
+                                            </div>
                                         )}
                                     </div>
-                                    {job.status === 'failed' && job.error && (
-                                        <div className="mt-1 truncate text-red-300" title={job.error}>
-                                            {job.error}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                    {!isCollapsed && !active && jobs.length > 0 && (
-                        <Button
-                            variant="faint"
-                            size="full"
-                            onClick={() => void downloadDiagnostics()}
-                            className="mt-3 text-[11px]"
-                        >
-                            Download diagnostics
-                        </Button>
-                    )}
+                                ))}
+                            </div>
+                        )}
+                        {!active && jobs.length > 0 && (
+                            <Button
+                                variant="faint"
+                                size="full"
+                                onClick={() => void downloadDiagnostics()}
+                                className="mt-3 text-[11px]"
+                            >
+                                Download diagnostics
+                            </Button>
+                        )}
+                    </div>
                 </div>
             </div>
         </>
