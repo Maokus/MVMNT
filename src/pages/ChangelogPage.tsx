@@ -25,27 +25,51 @@ const ChangelogPage: React.FC = () => {
                         version="0.16.1"
                         date="Unreleased"
                         notes={[
-                            'Redesigned workspace: dock, stack, reorder, and resize panels on all four edges (by yuuntal!! thank you for contributing :D)',
-                            'Refreshed top bar and consistent buttons, menus, dialogs, and controls throughout the app',
-                            'Preview zoom and pan, fit-selection shortcuts, and a new Controls reference',
-                            'Improved element selection, rename editing, and keyboard navigation in the scene hierarchy',
-                            'Move MIDI and audio clips together with live previews, overlap protection, and single-step undo',
-                            'Playback-range highlighting and more reliable timeline selection and range handles',
-                            'Import multiple MIDI and audio files together with one Import files button',
-                            'Track setup skips connected inputs, and audio-analysis prompts no longer overlap it',
-                            'Large-project performance improvements contributed by yuuntal',
-                            [
-                                'Smoother preview playback and more responsive scene hierarchy and timeline editing',
-                                'Faster pitch analysis and smaller spectrogram caches. Older builds may regenerate audio analysis when opening a newly saved project.',
-                                'Faster saves for large projects and lower peak memory when opening another project from the welcome screen',
-                            ],
-                            'Fixed preview and perspective rendering after resizing, including height-only changes',
-                            'Fixed volume-meter peak hold after editing audio clips and kept desktop crash recovery running during playback',
-                            'Text automation keeps its keyframes and hides curve controls that only apply to numeric, boolean, and color properties',
-                            'Added a recovery screen for app errors that previously left a blank window',
-                            'Linux x64 builds, available as Debian packages and portable ZIPs',
-                            'Community opens on plugins by default, with corrected download counts and compatibility updates',
-                            'Fixed Windows keyboard focus after native dialogs and invalid MIDI tempo handling',
+                            group(
+                                'Improvements and new features',
+                                group(
+                                    'Workspace improvements (by yuuntal)',
+                                    'Dock, stack, reorder, and resize panels on all four edges. Drop guides show where your panel will land.',
+                                    'The default layout gives Elements its own space, with Properties and Macros together below it. Selecting an element can bring Properties into view.',
+                                    'New project menu with Rename, refreshed buttons and dialogs, and View and Help in the native desktop menu.',
+                                    'Zoom around your cursor, pan with a trackpad or middle mouse button, and use shortcuts to frame your selection. The new Controls guide has the full list.'
+                                ),
+                                group(
+                                    'Scene editing',
+                                    'Copy and paste elements or whole groups. Paste or duplicate without automation (cmd+shift+v) to keep the current pose and leave the keyframes behind.',
+                                    'Expand or collapse all groups from the scene hierarchy or automation timeline. Projects now open with groups collapsed.',
+                                    'Navigate the scene hierarchy with the keyboard and search shared properties when editing several elements.',
+                                    'Whole Bar mode in Chord Estimate Display looks at all the notes in the current bar and holds the chord until the next one.'
+                                ),
+                                group(
+                                    'Timeline and audio',
+                                    'Drag MIDI and audio clips together with live previews and overlap protection, then undo the whole move in one go.',
+                                    'Import MIDI and audio files together with one Import files button.',
+                                    'Drag the track volume to adjust it and see the playback range highlighted in the ruler.',
+                                    'Create a timeline-track macro for MIDI or audio and pick its default track. Track setup skips inputs you already connected.'
+                                ),
+                                group(
+                                    'Big projects should feel a lot less sluggish (by yuuntal)',
+                                    'Smoother preview playback and snappier scene hierarchy and automation editing.',
+                                    'Open the editor while audio gets ready in the background. Switching projects from the welcome screen uses less memory, too.',
+                                    'Faster saves, faster pitch analysis, and smaller spectrogram caches. Older builds may redo audio analysis when opening a newly saved project.'
+                                ),
+                                'App errors show a recovery screen instead of a blank window',
+                                'Linux x64 builds, available as Debian packages and portable ZIPs',
+                                'Community opens on plugins by default'
+                            ),
+                            group(
+                                'Bugfixes',
+                                'Fixed scene multi-select, inline renaming, and deleting from the right-click menu. Fully transparent elements are selectable again.',
+                                'Fixed preview and perspective rendering after resizing, including height-only changes, and restored the stage size after export.',
+                                'Fixed timeline selection, playback range handles, and overlap checks when moving trimmed clips.',
+                                'Text automation keeps its keyframes without showing a curve editor, and Backspace inside a tempo value edits the text without deleting the keyframe.',
+                                'Fixed playback while audio is still getting ready, volume changes on muted tracks, and stale peak hold after clip edits.',
+                                'Audio-analysis progress follows queued jobs, and the prompts stay clear of track setup.',
+                                'Desktop recovery saves keep running during playback.',
+                                'Corrected Community download counts and plugin compatibility handling',
+                                'Fixed Windows keyboard focus after native dialogs and invalid MIDI tempo handling'
+                            ),
                         ]}
                     />
 
@@ -53,26 +77,26 @@ const ChangelogPage: React.FC = () => {
                         version="0.16.0"
                         date="8-10-26"
                         notes={[
-                            'MVMNT is now a desktop app for macOS and Windows',
-                            [
+                            group(
+                                'MVMNT is now a desktop app for macOS and Windows',
                                 'Rendering speed ++',
                                 'Streams renders directly to disk',
                                 'Hidden-window CLI rendering',
                                 'fonts now embed in scene files so that they work offline',
-                                'Autosave',
-                            ],
-                            'Clip timeline improvements',
-                            [
+                                'Autosave'
+                            ),
+                            group(
+                                'Clip timeline improvements',
                                 'Separate tracks and clips for both MIDI and audio, with multiple clips per track',
                                 'Clip selection and manipulation (standard copy, paste, whatnot)',
                                 'Clip resolver for same track selection semantics',
                                 'Improved midi and audio display',
                                 'Clips retain leading silence visually',
                                 'First MIDI import sets bpm + time signature',
-                                'Replaced cryptic +0|1 labels with readable Start bar|beat|tick',
-                            ],
-                            'Scene Element Improvements',
-                            [
+                                'Replaced cryptic +0|1 labels with readable Start bar|beat|tick'
+                            ),
+                            group(
+                                'Scene Element Improvements',
                                 'Graph structure allows groups and recursive transforms!',
                                 'Improved element reordering and graph reparenting',
                                 'Multiselect: transform, edit properties in batches',
@@ -80,18 +104,18 @@ const ChangelogPage: React.FC = () => {
                                 'New builtin elements: Vectorscope and spectrogram',
                                 'Improved chord estimation algorithm',
                                 'Shift+A add element menu',
-                                'System for custom property panel ui elements',
-                            ],
-                            'API 2.0',
-                            [
+                                'System for custom property panel ui elements'
+                            ),
+                            group(
+                                'API 2.0',
                                 'Removed API 1.0 support (all elements must be updated to API 2.0)',
                                 'Plugin SDK 2 and CLI tools for custom elements',
                                 'Documented boundaries between application internals and the plugin API',
                                 'Keyframe calculus helpers',
-                                'Simulation system (experimental)',
-                            ],
-                            'Other misc Features',
-                            [
+                                'Simulation system (experimental)'
+                            ),
+                            group(
+                                'Other misc Features',
                                 'Improved graphics caching',
                                 'Transparent video export',
                                 'Bulk edit keyframe interpolation',
@@ -104,17 +128,17 @@ const ChangelogPage: React.FC = () => {
                                 'Automatic update checking',
                                 'Custom color picker with system level eyedropper',
                                 'Improved metadata creation logic',
-                                'Live scene time tracking in document metadata',
-                            ],
-                            'Audio optimisation',
-                            [
+                                'Live scene time tracking in document metadata'
+                            ),
+                            group(
+                                'Audio optimisation',
                                 'Removed deprecated inline scene export, track-level audio placement, and legacy audio sampling paths',
                                 'Audio feature caches now write V4 channelLayout metadata (V3 scenes are migrated on import)',
                                 'Moved document audio to IndexedDB to reduce memory use',
                                 'Removed audio data from undo payloads (deleting an audio track should actually clear memory now)',
                                 'Reduced peak memory use during save and export',
-                                'Added progress indicators for save and load, and abort option',
-                            ],
+                                'Added progress indicators for save and load, and abort option'
+                            ),
                         ]}
                     />
 
@@ -122,11 +146,11 @@ const ChangelogPage: React.FC = () => {
                         version="0.15.4"
                         date="1-7-26"
                         notes={[
-                            'Bugfixes',
-                            [
+                            group(
+                                'Bugfixes',
                                 'allow empty text keyframe',
-                                'Constant interpolation now flips on tick rather than one tick after, so you can see the value of the keyframe at its tick.',
-                            ],
+                                'Constant interpolation now flips on tick rather than one tick after, so you can see the value of the keyframe at its tick.'
+                            ),
                             'Changed most rotation units back to degrees from radians',
                             'New rescale/reposition change resolution behaviour',
                             'Blender dope-sheet like selection behaviour for header keyframes',
@@ -137,13 +161,13 @@ const ChangelogPage: React.FC = () => {
                         version="0.15.3"
                         date="15-6-26"
                         notes={[
-                            'Bugfixes',
-                            [
+                            group(
+                                'Bugfixes',
                                 '"Incompatble with this version of MVMNT" appear in the community page even if untrue.',
                                 'Keyframe no drag and sticky drag (default browser behaviour interference)',
                                 'Ctrl Z would not restore automation',
-                                'Add menu submenu position incorrect on long plugin list',
-                            ],
+                                'Add menu submenu position incorrect on long plugin list'
+                            ),
                             'Cleaned up some timeline panel code and made tracks fixed-height',
                         ]}
                     />
@@ -175,38 +199,38 @@ const ChangelogPage: React.FC = () => {
                         version="0.15.0"
                         date="15-5-26"
                         notes={[
-                            'AUTOMATION.',
-                            [
+                            group(
+                                'AUTOMATION.',
                                 'Full automation editor with easing & custom beziers.',
                                 'Tempo automation (finally!)',
                                 'Blender-like autokey',
-                                'Press I on property to keyframe, or in preview to open keyframe menu (try typing: x, y, sx, sy, r, t)',
-                            ],
-                            'Community page',
-                            [
+                                'Press I on property to keyframe, or in preview to open keyframe menu (try typing: x, y, sx, sy, r, t)'
+                            ),
+                            group(
+                                'Community page',
                                 'Explore, install and share plugins in one place!',
                                 'Search and filter by tags (only admins can make tags for now)',
-                                "I'm not going to talk about the boring authentication and database stuff but its there",
-                            ],
-                            'Builtin content improvements',
-                            [
+                                "I'm not going to talk about the boring authentication and database stuff but its there"
+                            ),
+                            group(
+                                'Builtin content improvements',
                                 'New note animations',
                                 'Basic shapes element, MIDI CC monitor',
                                 'Notes Playing Display given two new display modes inspired by tn-shi and ableton push respectively',
                                 'Stabilise layout bounds',
                                 'Implemented musicpy-like algo for Chord Estimate Display',
                                 'Rework audio reactive elements for accuracy and flexibility',
-                                'Notes played tracker is formattable now',
-                            ],
-                            'Custom element system',
-                            [
+                                'Notes played tracker is formattable now'
+                            ),
+                            group(
+                                'Custom element system',
                                 'Implemented API (Data access, helpers, asset management, etc)',
                                 "Wrote documentation and quickstart guides. Shouldn't take more than 15 minutes to make a simple element.",
                                 'Added helper scripts for templates and compilation',
-                                'Version conflict management (elements specify compatible API versions, and the host will load the closest match available)',
-                            ],
-                            'General UX',
-                            [
+                                'Version conflict management (elements specify compatible API versions, and the host will load the closest match available)'
+                            ),
+                            group(
+                                'General UX',
                                 "Many, many changes but I'll only put the bigger ones here",
                                 'Browser, indexeddb based saving (no more infinite downloaded copies!)',
                                 'Implemented property tabs for better organisation of complex elements',
@@ -215,30 +239,33 @@ const ChangelogPage: React.FC = () => {
                                 'Make builtin element property taxonomy more consistent',
                                 'Remove easy mode',
                                 'Rework selection system for predictability (delete works as expected! wow!)',
-                                'Added multiline string prop',
-                            ],
-                            'Timeline UX',
-                            [
+                                'Added multiline string prop'
+                            ),
+                            group(
+                                'Timeline UX',
                                 'The timeline panel alone has over 7k lines of code now. I hate it.',
                                 'Improved timeline navigation (scroll in peace!)',
                                 'Navigation shortcuts (shift 1, shift 2, +, -, arrows, ...)',
-                                'Adaptive snapping based on zoom (S to toggle)',
-                            ],
-                            'Render Object improvements',
-                            [
+                                'Adaptive snapping based on zoom (S to toggle)'
+                            ),
+                            group(
+                                'Render Object improvements',
                                 'Support for blend modes, filters and layers',
                                 'Improved glow logic (offscreen rendering, separate glow pass to avoid per-shape compositing artifacts)',
-                                'Implemented origin calculations for more intuitive rotation and scaling',
-                            ],
-                            'Image and asset management',
-                            [
+                                'Implemented origin calculations for more intuitive rotation and scaling'
+                            ),
+                            group(
+                                'Image and asset management',
                                 'Explicit lifecycle management',
                                 'Drag and drop image creation',
                                 'Support for sparrow atlases (like FNF!)',
-                                'Generalised image render object to VisualMedia for better flexibility and atlas support',
-                            ],
-                            'Internals',
-                            ['Reduced compute load of MIDI Preview', 'Allow elements to access raw audio data'],
+                                'Generalised image render object to VisualMedia for better flexibility and atlas support'
+                            ),
+                            group(
+                                'Internals',
+                                'Reduced compute load of MIDI Preview',
+                                'Allow elements to access raw audio data'
+                            ),
                         ]}
                     />
 
@@ -345,30 +372,43 @@ const ChangelogPage: React.FC = () => {
     );
 };
 
-const ChangelogEntry: React.FC<{ version: string; date: string; notes: (string | string[])[] }> = ({
-    version,
-    date,
-    notes,
-}) => (
-    <section className="p-6 rounded bg-neutral-900 border border-neutral-800">
-        <div className="flex items-baseline justify-between mb-3">
-            <h2 className="text-lg font-semibold text-white">v{version}</h2>
-            <span className="text-xs text-neutral-500 font-mono">{date}</span>
-        </div>
-        <ul className="list-disc list-inside space-y-1 text-sm text-neutral-300">
-            {notes.map((n, i) =>
-                Array.isArray(n) ? (
-                    <ul key={i} className="list-disc list-inside space-y-1 ml-5 mt-1">
-                        {n.map((sub) => (
-                            <li key={sub}>{sub}</li>
-                        ))}
-                    </ul>
+type ChangelogNote = string | { label: string; notes: ChangelogNote[] };
+
+function group(label: string, ...notes: ChangelogNote[]): ChangelogNote {
+    return { label, notes };
+}
+
+function ChangelogNotes({ notes, nested = false }: { notes: ChangelogNote[]; nested?: boolean }) {
+    return (
+        <ul className={`list-disc list-inside space-y-1 ${nested ? 'mt-1 ml-5' : 'text-sm text-neutral-300'}`}>
+            {notes.map((note) =>
+                typeof note === 'string' ? (
+                    <li key={note}>{note}</li>
                 ) : (
-                    <li key={n}>{n}</li>
+                    <li key={note.label}>
+                        {nested ? (
+                            <span className="font-semibold">{note.label}</span>
+                        ) : (
+                            <h3 className="inline font-semibold">{note.label}</h3>
+                        )}
+                        <ChangelogNotes notes={note.notes} nested />
+                    </li>
                 )
             )}
         </ul>
-    </section>
-);
+    );
+}
+
+function ChangelogEntry({ version, date, notes }: { version: string; date: string; notes: ChangelogNote[] }) {
+    return (
+        <section className="p-6 rounded bg-neutral-900 border border-neutral-800">
+            <div className="flex items-baseline justify-between mb-3">
+                <h2 className="text-lg font-semibold text-white">v{version}</h2>
+                <span className="text-xs text-neutral-500 font-mono">{date}</span>
+            </div>
+            <ChangelogNotes notes={notes} />
+        </section>
+    );
+}
 
 export default ChangelogPage;

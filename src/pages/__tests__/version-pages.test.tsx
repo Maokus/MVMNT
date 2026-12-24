@@ -49,6 +49,29 @@ describe('version pages', () => {
         }
     );
 
+    it('groups the unreleased changelog and nests performance details under improvements', () => {
+        render(
+            <MemoryRouter>
+                <ChangelogPage />
+            </MemoryRouter>
+        );
+
+        const release = screen.getByRole('heading', { name: 'v0.16.1' }).closest('section')!;
+        const improvements = within(release)
+            .getByRole('heading', { name: 'Improvements and new features' })
+            .closest('li')!;
+        const bugfixes = within(release).getByRole('heading', { name: 'Bugfixes' }).closest('li')!;
+        const performance = within(improvements)
+            .getByText(/big projects should feel/i)
+            .closest('li')!;
+        const detail = within(performance).getByText(/smoother preview playback/i);
+
+        expect(detail.parentElement?.parentElement).toBe(performance);
+        expect(performance.parentElement?.parentElement).toBe(improvements);
+        expect(improvements.parentElement).toBe(bugfixes.parentElement);
+        expect(within(bugfixes).getByText(/height-only changes/i)).toBeInTheDocument();
+    });
+
     it('keeps new documents separate from the explicit autosave recovery action', async () => {
         const LocationState = () => {
             const location = useLocation();
