@@ -1,9 +1,11 @@
 import { defineConfig } from 'vitest/config';
+import { readFile } from 'node:fs/promises';
 import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { buildMetadataDefines, readBuildMetadata } from './scripts/build-metadata.mjs';
 import posthog from '@posthog/rollup-plugin';
+import { extractSceneMetadataFromArtifact } from './src/persistence/scene-package';
 
 export default defineConfig(() => {
     const buildMetadata = readBuildMetadata();
@@ -19,6 +21,18 @@ export default defineConfig(() => {
         // React SWC plugin already enables Fast Refresh by default; ensure our component
         // modules use named function declarations for providers for consistent boundaries.
         plugins: [
+            {
+                name: 'mvmnt-template-metadata',
+                enforce: 'pre',
+                async load(id) {
+                    const [file, query] = id.split('?');
+                    if (query !== 'template-metadata' || !file.endsWith('.mvt')) return;
+
+                    this.addWatchFile(file);
+                    const metadata = extractSceneMetadataFromArtifact(await readFile(file));
+                    return `export default ${JSON.stringify(metadata ?? null)};`;
+                },
+            },
             react(),
             tsconfigPaths(),
             ...(sourceMapUploadEnabled

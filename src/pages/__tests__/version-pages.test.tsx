@@ -24,8 +24,6 @@ vi.mock('@app/build-info', () => {
     };
 });
 
-vi.mock('@workspace/templates/easyModeTemplates', () => ({ easyModeTemplates: [] }));
-
 vi.mock('@persistence/local-save-service', () => ({
     LocalSaveService: { hasSavedFile: vi.fn().mockResolvedValue(true) },
 }));
@@ -35,6 +33,19 @@ afterEach(() => {
 });
 
 describe('version pages', () => {
+    it('shows the names and descriptions embedded in the home screen templates', async () => {
+        render(
+            <MemoryRouter>
+                <HomePage />
+            </MemoryRouter>
+        );
+
+        const templates = within(screen.getByRole('region', { name: 'Start from a template' }));
+        expect(templates.getByRole('button', { name: /^fish 16x9 template with spectrum/ })).toBeInTheDocument();
+        expect(templates.getByRole('button', { name: /^electone Electone template!/ })).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'RECOVER AUTOSAVE' })).toBeEnabled());
+    });
+
     it.each([AboutPage, ChangelogPage, ContributePage, PrivacyPage])(
         'gives %s one header link back to Home',
         (Page) => {

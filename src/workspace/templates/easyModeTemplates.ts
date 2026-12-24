@@ -1,6 +1,5 @@
-import { extractSceneMetadataFromArtifact } from '@persistence/scene-package';
 import { easyModeTemplateManifest, TemplateManifestEntry } from '../../templates/manifest';
-import type { LoadedTemplateArtifact, TemplateDefinition } from './types';
+import type { TemplateDefinition, TemplateMetadata } from './types';
 
 const templateFiles = import.meta.glob('../../templates/*.mvt', {
     // `.mvt` files are Vite assets. Import their URL, then fetch the binary
@@ -8,6 +7,12 @@ const templateFiles = import.meta.glob('../../templates/*.mvt', {
     query: '?url',
     import: 'default',
 }) as Record<string, () => Promise<string | ArrayBuffer | Uint8Array | Blob>>;
+
+const templateMetadata = import.meta.glob<TemplateMetadata | null>('../../templates/*.mvt', {
+    query: '?template-metadata',
+    import: 'default',
+    eager: true,
+});
 
 async function toUint8Array(value: unknown): Promise<Uint8Array> {
     if (value instanceof Uint8Array) {
@@ -44,11 +49,12 @@ export const easyModeTemplates: TemplateDefinition[] = Object.entries(templateFi
             .trim()
             .replace(/\b\w/g, (char) => char.toUpperCase());
         const manifest = manifestEntries[id];
-        const name = manifest?.name?.trim() || fallbackName || 'Template';
-        const description = manifest?.description?.trim() || 'Ready-made scene configuration.';
-        const author = manifest?.author?.trim() || undefined;
+        const metadata = templateMetadata[path] ?? undefined;
+        const name = metadata?.name?.trim() || manifest?.name?.trim() || fallbackName || 'Template';
+        const description =
+            metadata?.description?.trim() || manifest?.description?.trim() || 'Ready-made scene configuration.';
+        const author = metadata?.author?.trim() || manifest?.author?.trim() || undefined;
         let cachedData: Uint8Array | null = null;
-        let cachedMetadata: LoadedTemplateArtifact['metadata'];
         let pendingLoad: Promise<void> | null = null;
 
         const ensureLoaded = async () => {
@@ -60,9 +66,7 @@ export const easyModeTemplates: TemplateDefinition[] = Object.entries(templateFi
             pendingLoad = (async () => {
                 try {
                     const moduleValue = await loader();
-                    const data = await toUint8Array(moduleValue);
-                    cachedData = data;
-                    cachedMetadata = extractSceneMetadataFromArtifact(data);
+                    cachedData = await toUint8Array(moduleValue);
                 } finally {
                     pendingLoad = null;
                 }
@@ -81,16 +85,9 @@ export const easyModeTemplates: TemplateDefinition[] = Object.entries(templateFi
                     throw new Error('Template data unavailable');
                 }
                 const cloned = new Uint8Array(cachedData);
-                return { data: cloned, metadata: cachedMetadata };
+                return { data: cloned, metadata };
             },
-            loadMetadata: async () => {
-                try {
-                    await ensureLoaded();
-                    return cachedMetadata;
-                } catch {
-                    return undefined;
-                }
-            },
+            loadMetadata: async () => metadata,
         } satisfies TemplateDefinition;
     })
     .sort((a, b) => a.name.localeCompare(b.name));

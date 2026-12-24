@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
 import type { SceneExportEnvelope } from './export';
-import { isZipBytes } from '@utils/importPayloadStorage';
+import { isZipBytes } from '../utils/importPayloadStorage';
 
 export type SceneEnvelope = SceneExportEnvelope | Record<string, any>;
 
@@ -135,24 +135,26 @@ function collectScenePayloads(archive: Record<string, Uint8Array>): {
     };
 }
 
+function readSceneEnvelope(archive: Record<string, Uint8Array>): SceneEnvelope {
+    const documentBytes = archive['document.json'];
+    if (!documentBytes) {
+        throw new ScenePackageError('ERR_ZIP_DOCUMENT', 'Scene package missing document.json');
+    }
+
+    try {
+        return JSON.parse(decodeSceneText(documentBytes));
+    } catch (error: any) {
+        throw new ScenePackageError('ERR_JSON_PARSE', 'Invalid document.json: ' + error.message);
+    }
+}
+
 export function parseScenePackage(bytes: Uint8Array): ScenePackageContents {
     if (!isZipBytes(bytes)) {
         throw new ScenePackageError('ERR_PACKAGE_FORMAT', 'Scene package must be a ZIP archive');
     }
 
     const archive = unzipSync(bytes);
-    const documentBytes = archive['document.json'];
-    if (!documentBytes) {
-        throw new ScenePackageError('ERR_ZIP_DOCUMENT', 'Scene package missing document.json');
-    }
-
-    let envelope: SceneEnvelope;
-    try {
-        envelope = JSON.parse(decodeSceneText(documentBytes));
-    } catch (error: any) {
-        throw new ScenePackageError('ERR_JSON_PARSE', 'Invalid document.json: ' + error.message);
-    }
-
+    const envelope = readSceneEnvelope(archive);
     const payloads = collectScenePayloads(archive);
     return {
         envelope,
@@ -171,7 +173,8 @@ export function extractSceneMetadataFromArtifact(
     data: Uint8Array
 ): { name?: string; author?: string; description?: string } | undefined {
     try {
-        const { envelope } = parseScenePackage(data);
+        if (!isZipBytes(data)) return undefined;
+        const envelope = readSceneEnvelope(unzipSync(data, { filter: (entry) => entry.name === 'document.json' }));
         const metadata = envelope?.metadata;
         if (!metadata || typeof metadata !== 'object') {
             return undefined;
