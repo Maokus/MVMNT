@@ -153,7 +153,7 @@ function MacroNumberInput({
                 aria-label={unit ? `${macro.name} (${unit === '°' ? 'degrees' : 'raw value'})` : macro.name}
                 title={
                     unit === 'raw'
-                        ? 'Mixed assignments use the same raw value. Node rotation reads it in radians.'
+                        ? 'Mixed assignments share a raw value. Node rotation and element skew read it in radians.'
                         : undefined
                 }
                 value={value}

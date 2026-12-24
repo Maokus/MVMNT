@@ -11,6 +11,7 @@ import KeyframeControl, { isAutomatableType } from './KeyframeControl';
 import { hoveredPropertyRef } from './hoveredPropertyRef';
 import { PropertyLayoutRenderer } from './PropertyLayoutRenderer';
 import { PropertyControlRow } from './PropertyControlRow';
+import { elementPropertyPresentation } from '@state/scene/propertyCatalog';
 
 const propertyPassesVisibility = (property: PropertyDefinition, values: Record<string, unknown>) =>
     !property.visibleWhen?.length ||
@@ -380,13 +381,18 @@ const PropertyGroupPanel: React.FC<PropertyGroupPanelProps> = ({
         const assignedMacro = macroAssignments[property.key];
         const macroExists = assignedMacro ? macroLookup.has(assignedMacro) : false;
         const isAssignedToMacro = !!assignedMacro && macroExists;
+        const presentation = elementPropertyPresentation(property.key);
+        const canonicalValue = isAssignedToMacro ? macroLookup.get(assignedMacro).value : value;
+        const display = presentation.toDisplay(canonicalValue);
+        const displayValue =
+            presentation.unit === '°' && typeof display === 'number' ? Number(display.toFixed(4)) : display;
 
         const handleInputChange = (payload: any) => {
             if (payload && typeof payload === 'object' && 'value' in payload) {
                 const change = payload as FormInputChange;
-                onValueChange(property.key, change.value, change.meta);
+                onValueChange(property.key, presentation.fromDisplay(change.value), change.meta);
             } else {
-                onValueChange(property.key, payload);
+                onValueChange(property.key, presentation.fromDisplay(payload));
             }
         };
 
@@ -439,19 +445,12 @@ const PropertyGroupPanel: React.FC<PropertyGroupPanelProps> = ({
 
         const commonProps = {
             id: `config-${property.key}`,
-            value,
+            value: displayValue,
             schema: schemaForInput,
             disabled: isAssignedToMacro,
             title: property.description,
             onChange: handleInputChange,
         };
-
-        if (isAssignedToMacro && assignedMacro) {
-            const macro = macroLookup.get(assignedMacro);
-            if (macro) {
-                (commonProps as any).value = macro.value;
-            }
-        }
 
         const inputType = resolvedInputType;
         const hasAnimationIcon = canAssignMacro(property.type);

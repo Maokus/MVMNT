@@ -68,4 +68,14 @@ describe('macro input options', () => {
         expect(input.unit).toBe('°');
         expect(input.anglePresentation).toBeUndefined();
     });
+
+    it('shares a degree display for macros assigned to both element skew and node rotation', () => {
+        const input = resolveMacroInput(
+            { type: 'number', options: {} },
+            [elementPropertyTarget('first', 'elementSkewX'), nodePropertyTarget('one', 'rotation')],
+            elements
+        );
+        expect(input.unit).toBe('°');
+        expect(input.anglePresentation?.toDisplay(Math.PI / 4)).toBeCloseTo(45);
+    });
 });

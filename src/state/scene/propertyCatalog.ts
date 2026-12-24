@@ -125,9 +125,15 @@ function capabilities(definition: PropertyDefinition, owner: PropertyOwner) {
     };
 }
 
+export function elementPropertyPresentation(path: string): PropertyPresentationCodec {
+    if (path === 'elementSkewX' || path === 'elementSkewY') return degreesCodec;
+    return identityCodec;
+}
+
 function codecFor(owner: PropertyOwner, path: string): PropertyPresentationCodec {
-    if (owner.kind === 'node' && path === 'rotation') return degreesCodec;
-    if (owner.kind === 'node' && (path === 'scaleX' || path === 'scaleY')) return percentCodec;
+    if (owner.kind === 'element') return elementPropertyPresentation(path);
+    if (path === 'rotation') return degreesCodec;
+    if (path === 'scaleX' || path === 'scaleY') return percentCodec;
     return identityCodec;
 }
 
@@ -160,7 +166,7 @@ export function elementPropertyDescriptors(elementId: string, elementType: strin
                 tab: { id: tab.id, label: tab.label, order: tabOrder + 1 },
                 group: { id: group.id, label: group.label, order: groupOrder },
                 propertyOrder,
-                presentation: identityCodec,
+                presentation: elementPropertyPresentation(definition.key),
                 capabilities: capabilities(definition, owner),
             }))
         )

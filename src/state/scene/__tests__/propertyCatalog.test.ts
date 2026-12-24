@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { elementPropertyTarget, nodePropertyTarget } from '@automation/types';
+import { builtInCatalog } from '@core/scene/built-ins/catalog';
 import {
     descriptorForTarget,
     elementPropertyDescriptors,
@@ -33,6 +34,22 @@ describe('property catalog', () => {
         const text = descriptors.find((descriptor) => descriptor.definition.key === 'text');
         expect(text?.target).toEqual(elementPropertyTarget('element:one', 'text'));
         expect(text?.tab.order).toBeGreaterThanOrEqual(1);
+    });
+
+    it.each(builtInCatalog.map(({ type }) => type))('presents shared skew and tilt angles in degrees on %s', (type) => {
+        const descriptors = elementPropertyDescriptors('element:one', type);
+        for (const key of ['elementSkewX', 'elementSkewY']) {
+            const skew = descriptors.find((descriptor) => descriptor.definition.key === key)!;
+            expect(skew.definition.label).toMatch(/\(°\)$/);
+            expect(skew.presentation.toDisplay(Math.PI / 4)).toBeCloseTo(45);
+            expect(skew.presentation.fromDisplay(30)).toBeCloseTo(Math.PI / 6);
+        }
+        for (const key of ['perspectiveRotationX', 'perspectiveRotationY']) {
+            const tilt = descriptors.find((descriptor) => descriptor.definition.key === key)!;
+            expect(tilt.definition.label).toMatch(/\(°\)$/);
+            expect(tilt.presentation.toDisplay(45)).toBe(45);
+            expect(tilt.presentation.fromDisplay(30)).toBe(30);
+        }
     });
 
     it('marks schema select fields as automatable stepped-string properties', () => {

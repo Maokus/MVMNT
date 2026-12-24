@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ITEM_ID_REGEX } from '../CommunityPage';
@@ -142,6 +142,32 @@ describe('CommunityPage deep link', () => {
             expect(mockFetchItems).toHaveBeenLastCalledWith('newest', 'template', 0, undefined, undefined)
         );
     });
+
+    it.each(['before', 'after'] as const)(
+        'keeps Templates selected when an older Plugins request finishes %s it',
+        async (resolutionOrder) => {
+            const plugins = Promise.withResolvers<(typeof SAMPLE_ITEM)[]>();
+            const templates = Promise.withResolvers<Array<Omit<typeof SAMPLE_ITEM, 'type'> & { type: 'template' }>>();
+            mockFetchItems.mockReturnValueOnce(plugins.promise).mockReturnValueOnce(templates.promise);
+            await renderPage('/community');
+            const templateFilter = screen.getByRole('button', { name: 'Templates' });
+            await userEvent.click(templateFilter);
+            expect(templateFilter).toHaveAttribute('aria-pressed', 'true');
+
+            const finishPlugins = () => act(async () => plugins.resolve([SAMPLE_ITEM]));
+            if (resolutionOrder === 'before') {
+                await finishPlugins();
+                expect(screen.getByText('Loading...')).toBeVisible();
+                expect(screen.queryByText(SAMPLE_ITEM.title)).not.toBeInTheDocument();
+            }
+
+            await act(async () => templates.resolve([{ ...SAMPLE_ITEM, type: 'template', title: 'Template result' }]));
+            expect(await screen.findByText('Template result')).toBeVisible();
+            if (resolutionOrder === 'after') await finishPlugins();
+            expect(screen.getByText('Template result')).toBeVisible();
+            expect(screen.queryByText(SAMPLE_ITEM.title)).not.toBeInTheDocument();
+        }
+    );
 
     it('refreshes the open detail count after downloading, including a template deep link', async () => {
         const template = { ...SAMPLE_ITEM, type: 'template', plugin_uid: null };

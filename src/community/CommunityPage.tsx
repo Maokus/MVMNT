@@ -48,6 +48,8 @@ const CommunityPage: React.FC = () => {
     const [page, setPage] = useState(0);
     const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(true);
+    const latestItemsRequest = useRef(0);
+    const [itemsRevision, setItemsRevision] = useState(0);
     const [selectedItem, setSelectedItem] = useState<CommunityItem | null>(null);
     const [editItem, setEditItem] = useState<CommunityItem | null>(null);
     const [isUploadOpen, setIsUploadOpen] = useState(false);
@@ -105,6 +107,7 @@ const CommunityPage: React.FC = () => {
 
     const loadItems = useCallback(
         async (pageNum: number, append: boolean) => {
+            const request = ++latestItemsRequest.current;
             setLoading(true);
             try {
                 const data = await fetchItems(
@@ -114,16 +117,18 @@ const CommunityPage: React.FC = () => {
                     selectedTags.length > 0 ? selectedTags : undefined,
                     searchQuery || undefined
                 );
+                if (request !== latestItemsRequest.current) return;
                 if (append) {
                     setItems((prev) => [...prev, ...data]);
                 } else {
                     setItems(data);
                 }
+                setPage(pageNum);
                 setHasMore(data.length === 24);
             } catch (err) {
-                console.error('Failed to load community items:', err);
+                if (request === latestItemsRequest.current) console.error('Failed to load community items:', err);
             } finally {
-                setLoading(false);
+                if (request === latestItemsRequest.current) setLoading(false);
             }
         },
         [sortBy, filterType, selectedTags, searchQuery]
@@ -131,19 +136,21 @@ const CommunityPage: React.FC = () => {
 
     // Reload when sort/filter changes
     useEffect(() => {
+        setItems([]);
+        setHasMore(false);
         setPage(0);
-        loadItems(0, false);
-    }, [loadItems]);
+        void loadItems(0, false);
+        return () => {
+            latestItemsRequest.current += 1;
+        };
+    }, [loadItems, itemsRevision]);
 
     const handleLoadMore = () => {
-        const nextPage = page + 1;
-        setPage(nextPage);
-        loadItems(nextPage, true);
+        if (!loading) void loadItems(page + 1, true);
     };
 
     const handleItemChanged = useCallback(() => {
-        setPage(0);
-        loadItems(0, false);
+        setItemsRevision((revision) => revision + 1);
         if (selectedItem) {
             fetchItemById(selectedItem.id)
                 .then((updated) => {
@@ -154,7 +161,7 @@ const CommunityPage: React.FC = () => {
         fetchAllTags()
             .then(setAllTags)
             .catch(() => {});
-    }, [loadItems, selectedItem]);
+    }, [selectedItem]);
 
     const canCreateTags = userRole === 'trusted' || userRole === 'admin';
 
@@ -230,6 +237,7 @@ const CommunityPage: React.FC = () => {
                         {FILTER_OPTIONS.map((o) => (
                             <button
                                 key={o.value}
+                                aria-pressed={filterType === o.value}
                                 onClick={() => setFilterType(o.value)}
                                 className={`px-3 py-1.5 text-xs font-medium transition ${
                                     filterType === o.value

@@ -870,13 +870,13 @@ export class BoundSceneElement implements SceneElementInstance {
                             collapsed: false,
                             description: 'Advanced skew controls.',
                             properties: [
-                                prop.number('elementSkewX', 'Skew X', 0, {
-                                    step: 0.01,
-                                    description: 'Horizontal skew in radians.',
+                                prop.number('elementSkewX', 'Skew X (°)', 0, {
+                                    step: 1,
+                                    description: 'Horizontal skew in degrees.',
                                 }),
-                                prop.number('elementSkewY', 'Skew Y', 0, {
-                                    step: 0.01,
-                                    description: 'Vertical skew in radians.',
+                                prop.number('elementSkewY', 'Skew Y (°)', 0, {
+                                    step: 1,
+                                    description: 'Vertical skew in degrees.',
                                 }),
                             ],
                         },
@@ -889,14 +889,14 @@ export class BoundSceneElement implements SceneElementInstance {
                                 prop.boolean('warpEnabled', 'Enable Perspective', false, {
                                     description: 'Apply a planar perspective warp to this element.',
                                 }),
-                                prop.number('perspectiveRotationX', 'Tilt X', 0, {
+                                prop.number('perspectiveRotationX', 'Tilt X (°)', 0, {
                                     min: -180,
                                     max: 180,
                                     step: 1,
                                     visibleWhen: [{ key: 'warpEnabled', equals: true }],
                                     description: 'Vertical tilt in degrees.',
                                 }),
-                                prop.number('perspectiveRotationY', 'Tilt Y', 0, {
+                                prop.number('perspectiveRotationY', 'Tilt Y (°)', 0, {
                                     min: -180,
                                     max: 180,
                                     step: 1,

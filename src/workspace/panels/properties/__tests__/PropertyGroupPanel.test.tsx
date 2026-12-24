@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import PropertyGroupPanel from '../PropertyGroupPanel';
+import { sceneElementRegistry } from '@core/scene/registry';
 import type {
     ElementPropertyDefinition as PropertyDefinition,
     ElementPropertyGroup as PropertyGroup,
@@ -65,6 +66,30 @@ describe('PropertyGroupPanel', () => {
         expect(onCollapseToggle).toHaveBeenCalledWith('appearance', true);
         fireEvent.click(header, { ctrlKey: true });
         expect(onCollapseToggle).toHaveBeenCalledWith('appearance', true);
+    });
+
+    it('edits the shared Skew property in degrees and commits radians', () => {
+        const schema = sceneElementRegistry.getSchema('textOverlay')!;
+        const group = schema.tabs.flatMap((tab) => tab.groups).find(({ id }) => id === 'advancedSkew')!;
+        const onValueChange = vi.fn();
+        render(
+            <PropertyGroupPanel
+                group={group}
+                properties={group.properties}
+                values={{ elementSkewX: Math.PI / 4, elementSkewY: 0 }}
+                macroAssignments={{}}
+                elementId="test-element"
+                onValueChange={onValueChange}
+                onMacroAssignment={vi.fn()}
+                onCollapseToggle={vi.fn()}
+            />
+        );
+
+        expect(screen.getByText('Skew X (°)')).toBeVisible();
+        const input = screen.getByDisplayValue('45');
+        fireEvent.change(input, { target: { value: '30' } });
+        fireEvent.blur(input);
+        expect(onValueChange).toHaveBeenCalledWith('elementSkewX', Math.PI / 6);
     });
 
     it('surfaces an error message when encountering an unsupported property type', () => {

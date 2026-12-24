@@ -56,7 +56,7 @@ export function resolveMacroInput(
             config.anglePresentation = first.presentation;
             config.unit = '°';
         } else if (descriptors.some((entry) => entry?.presentation.unit === '°')) {
-            // Mixed targets share one canonical value, which node rotation consumes in radians.
+            // Mixed targets share one canonical value, including angles stored in radians.
             config.unit = 'raw';
         } else if (
             first &&
