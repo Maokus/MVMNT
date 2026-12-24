@@ -140,9 +140,7 @@ const AboutPage: React.FC = () => {
                         <section>
                             <h3>Acknowledgements</h3>
                             <ul>
-                                <li>
-                                    yuuntal has contributed a lot of code :D check out the changelog for deets
-                                </li>
+                                <li>yuuntal has contributed a lot of code :D check out the changelog for deets</li>
                                 <li>
                                     <a href="https://x.com/vanilagy" target="_blank">
                                         Weivblank
