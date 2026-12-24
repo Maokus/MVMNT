@@ -90,9 +90,9 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ interactive = true }) => {
     useEffect(() => {
         const vis = visualizerInstance as any;
         if (!vis?.setPreviewScale || !width || !height || !displaySize.w || !displaySize.h) return;
-        //
         const stageWidth = Number(vis.canvas?.dataset?.stageWidth);
-        if (vis.resize && stageWidth !== width) vis.resize(width, height);
+        const stageHeight = Number(vis.canvas?.dataset?.stageHeight);
+        if (stageWidth !== width || stageHeight !== height) vis.resize?.(width, height);
         const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
         const displayedPixels = Math.max(displaySize.w, displaySize.h) * zoom * dpr;
         const stagePixels = Math.max(width, height);

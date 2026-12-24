@@ -331,6 +331,7 @@ export class SceneRuntimeAdapter {
     }
     private disposed = false;
     private resolvedFrame: ResolvedSceneFrame | null = null;
+    private resolvedFrameConfig: readonly unknown[] = [];
     private structureIndex: SceneStructureIndex | null = null;
     private readonly handleFontLoaded: (event: Event) => void;
     private readonly handlePluginInstalled: (event: Event) => void;
@@ -481,11 +482,23 @@ export class SceneRuntimeAdapter {
 
     resolveFrame(config: any, targetTime: number): ResolvedSceneFrame {
         const state = this.store.getState();
+        // Snapshot scalar inputs because the canvas can be resized in place.
+        const viewport = config?.viewport ?? config?.canvas;
+        const frameConfig = [
+            viewport?.width,
+            viewport?.height,
+            Boolean(config?.showAnchorPoints),
+            Boolean(config?.isPlaying),
+            config?.duration,
+            config?.playRangeStartSec,
+            config?.playRangeEndSec,
+        ];
         if (
             this.resolvedFrame &&
             this.resolvedFrame.time === targetTime &&
             this.resolvedFrame.graphRevision === state.graph.revision &&
-            this.resolvedFrame.runtimeVersion === this.adapterVersion
+            this.resolvedFrame.runtimeVersion === this.adapterVersion &&
+            frameConfig.every((value, index) => Object.is(value, this.resolvedFrameConfig[index]))
         ) {
             return this.resolvedFrame;
         }
@@ -548,6 +561,7 @@ export class SceneRuntimeAdapter {
                 return evaluated;
             },
         });
+        this.resolvedFrameConfig = frameConfig;
         return this.resolvedFrame;
     }
 

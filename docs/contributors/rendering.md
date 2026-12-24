@@ -5,8 +5,12 @@
 `SceneRuntimeAdapter.resolveFrame()` is the shared source for preview rendering and editor geometry.
 It indexes the scene graph by revision, evaluates visible elements once per frame, resolves host
 node bindings parent-first, and returns ordered paint records with world transforms, opacity,
-bounds, hulls, and render payloads. Elements whose inherited opacity is zero skip content
-construction entirely.
+bounds, hulls, and render payloads. Elements whose inherited opacity is zero retain geometry for
+selection and are skipped during painting.
+
+Static shapes and text can reuse immutable leaf objects and local bounds. Each resolved frame gets
+a fresh container with the current viewport and host transforms. The frame cache also checks
+viewport dimensions before reusing a resolved frame at a paused timestamp.
 Runtime invalidation and uncommitted transform previews come from `useSceneEditorStore`; neither is
 part of the authored scene document or persistence snapshot.
 

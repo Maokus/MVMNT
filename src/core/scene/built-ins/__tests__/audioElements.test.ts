@@ -118,6 +118,8 @@ describe('simplified audio scene elements', () => {
                     offsetTicks: 0,
                 },
             },
+            audioCache: {},
+            timeline: { globalBpm: 120 },
             audioFeatureCaches: {},
             audioFeatureCacheStatus: {},
         } as any);
@@ -458,6 +460,53 @@ describe('simplified audio scene elements', () => {
         element.buildRenderObjects({}, 2 + 1 / 60);
         expect(firstFrameReads).toBeGreaterThan(100);
         expect(reads - firstFrameReads).toBeLessThan(10);
+    });
+
+    it('recomputes peak history after the same audio track is edited', () => {
+        const state = timelineStore.useTimelineStore.getState();
+        const clip = { id: 'clip-1', type: 'audio' as const, sourceId: 'source-1', offsetTicks: 0 };
+        const track = {
+            id: 'track-1',
+            name: 'Track 1',
+            type: 'audio' as const,
+            enabled: true,
+            mute: false,
+            solo: false,
+            gain: 1,
+            clips: [clip],
+        };
+        const setClipOffset = (offsetTicks: number) => {
+            vi.mocked(timelineStore.useTimelineStore.getState).mockReturnValue({
+                ...state,
+                tracks: { ...state.tracks, 'track-1': { ...track, clips: [{ ...clip, offsetTicks }] } },
+            });
+        };
+        vi.spyOn(builtInDefinition, 'getEnginePrivateContext').mockReturnValue(
+            makeCapabilityContext({
+                getRmsInWindow: () => {
+                    const currentTrack = timelineStore.useTimelineStore.getState().tracks['track-1'];
+                    const beforeEdit = currentTrack.type === 'audio' && currentTrack.clips[0].offsetTicks === 0;
+                    return new Float32Array([beforeEdit ? 1 : 0]);
+                },
+            })
+        );
+        const config = { audioTrackId: 'track-1', channelMode: 'left', peakHoldSec: 2 };
+        const meter = new AudioVolumeMeterElement('meter', config);
+        const peak = (element: AudioVolumeMeterElement) =>
+            element
+                .buildRenderObjects({}, 2)[0]
+                .getChildren()
+                .find((child) => child instanceof Line && child.color === '#FFFFFF')
+                ?.getVisualBounds();
+
+        setClipOffset(0);
+        const before = peak(meter);
+        setClipOffset(3840);
+
+        const fresh = peak(new AudioVolumeMeterElement('fresh', config));
+        expect(fresh).toBeDefined();
+        expect(fresh).not.toEqual(before);
+        expect(peak(meter)).toEqual(fresh);
     });
 
     it('reduces neighboring peak windows to one min/max envelope bucket', () => {

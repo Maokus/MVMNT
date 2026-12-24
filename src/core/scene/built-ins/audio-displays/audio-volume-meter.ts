@@ -1,3 +1,4 @@
+import { useTimelineStore, type TimelineState } from '@state/timelineStore';
 import { BoundSceneElement, asNumber, type PropertyTransform } from '@core/scene/runtime/bound-scene-element';
 import { Rectangle, Text, Line, type RenderObject } from '@core/render/render-objects';
 import type { EnhancedConfigSchema, SceneElementInterface } from '@core/scene/runtime/schema';
@@ -38,6 +39,10 @@ const STEREO_GAP = 3;
 
 interface PeakHistoryCache {
     signature: string;
+    track: TimelineState['tracks'][string] | undefined;
+    audioCache: WeakRef<TimelineState['audioCache']>;
+    tempoMap: TimelineState['timeline']['masterTempoMap'];
+    bpm: number;
     levels: Map<number, number[]>;
 }
 
@@ -239,10 +244,11 @@ export class AudioVolumeMeterElement extends BoundSceneElement {
             const step = Math.max(1 / 60, history / 600);
             const first = Math.max(0, Math.ceil((_targetTime - history) / step));
             const last = Math.floor(_targetTime / step);
-            const metadata = audio.getChannelMetadata(props.audioTrackId as string);
+            const { tracks, audioCache, timeline } = useTimelineStore.getState();
+            const track = tracks[props.audioTrackId as string];
+            const { masterTempoMap: tempoMap, globalBpm: bpm } = timeline;
             const signature = [
                 props.audioTrackId,
-                metadata.ok ? metadata.value.sampleRate : 0,
                 channelMode,
                 meterMode,
                 smoothing,
@@ -251,10 +257,26 @@ export class AudioVolumeMeterElement extends BoundSceneElement {
                 maxDb,
                 PEAK_FALL_RATE_DB_PER_SECOND,
             ].join('|');
-            if (!this.peakHistoryCache || this.peakHistoryCache.signature !== signature) {
-                this.peakHistoryCache = { signature, levels: new Map() };
+            let cached = this.peakHistoryCache;
+            if (
+                !cached ||
+                cached.signature !== signature ||
+                cached.track !== track ||
+                cached.audioCache.deref() !== audioCache ||
+                cached.tempoMap !== tempoMap ||
+                cached.bpm !== bpm
+            ) {
+                cached = {
+                    signature,
+                    track,
+                    audioCache: new WeakRef(audioCache),
+                    tempoMap,
+                    bpm,
+                    levels: new Map(),
+                };
+                this.peakHistoryCache = cached;
             }
-            const cachedLevels = this.peakHistoryCache.levels;
+            const cachedLevels = cached.levels;
             // the grid is stable while time advances, so only new points need an audio read.
             for (const index of cachedLevels.keys()) {
                 if (index < first || index > last) cachedLevels.delete(index);

@@ -1,3 +1,5 @@
+import type { FeatureDataResult } from '@audio/features/sceneApi';
+import type { AudioFeatureFrame } from '../../../../packages/plugin-sdk/src/audio';
 import { BoundSceneElement } from '@core/scene/runtime/bound-scene-element';
 import type { EnhancedConfigSchema } from '@core/scene/runtime/schema';
 import { insertElementConfig } from '@core/scene/runtime/schema-builders';
@@ -57,16 +59,33 @@ const finiteRange = (start: number, end: number, operation: string): Result<true
 const frozenArray = <T extends object>(items: readonly T[]): readonly Readonly<T>[] =>
     Object.freeze(items.map((item) => Object.freeze({ ...item })));
 
-type FrameChannelMetadata = { channelValues?: readonly (readonly number[])[]; sampleRate?: number } | undefined;
-
-const MAX_PLUGIN_CHANNEL_VALUES = 8;
-
 const STATIC_CONTENT_TYPES = new Set(['basicShapes', 'textOverlay']);
 
-function frozenChannelValues(metadata: FrameChannelMetadata) {
-    const channelValues = metadata?.channelValues;
-    if (!channelValues?.length || channelValues.length > MAX_PLUGIN_CHANNEL_VALUES) return undefined;
-    return Object.freeze(channelValues.map((channel) => Object.freeze([...channel])));
+function pluginAudioFeatureFrame(timeSeconds: number, frame: FeatureDataResult): AudioFeatureFrame {
+    const value = Object.freeze([...frame.values]);
+    const metadata = frame.metadata?.frame as
+        (FeatureDataResult['metadata']['frame'] & { sampleRate?: number }) | undefined;
+    const base = {
+        timeSeconds,
+        value,
+        ...(typeof metadata?.sampleRate === 'number' ? { sampleRate: metadata.sampleRate } : {}),
+    };
+    const channels = metadata?.channelValues;
+    if (channels?.length) {
+        const channelValues = Object.freeze(channels.map((channel) => Object.freeze([...channel])));
+        return Object.freeze({ ...base, channelValues });
+    }
+    if (metadata && channels && metadata.channels === value.length && value.length > 0) {
+        // Wide numeric frames store one scalar per channel. Expand only for SDK consumers that read it.
+        let channelValues: readonly (readonly number[])[] | undefined;
+        return Object.freeze({
+            ...base,
+            get channelValues() {
+                return (channelValues ??= Object.freeze(value.map((sample) => Object.freeze([sample]))));
+            },
+        });
+    }
+    return channels ? Object.freeze({ ...base, channelValues: Object.freeze([]) }) : Object.freeze(base);
 }
 
 const runtimeNow = () => performance.now();
@@ -498,18 +517,7 @@ function createContext(
                     return err(
                         diagnostic('RESOURCE_UNAVAILABLE', 'Audio feature is unavailable', 'audio.sampleFeature')
                     );
-                const frameMetadata = frame.metadata?.frame as FrameChannelMetadata;
-                const channelValues = frozenChannelValues(frameMetadata);
-                return ok(
-                    Object.freeze({
-                        timeSeconds: args.timeSeconds,
-                        value: Object.freeze([...frame.values]),
-                        ...(channelValues ? { channelValues } : {}),
-                        ...(typeof frameMetadata?.sampleRate === 'number'
-                            ? { sampleRate: frameMetadata.sampleRate }
-                            : {}),
-                    })
-                );
+                return ok(pluginAudioFeatureFrame(args.timeSeconds, frame));
             },
             sampleFeatureRange(args: {
                 trackId: string;
@@ -537,22 +545,7 @@ function createContext(
                     endTime: args.endSeconds,
                     stepSec: args.stepSeconds,
                 });
-                return ok(
-                    Object.freeze(
-                        frames.map((frame) => {
-                            const metadata = frame.result.metadata?.frame as FrameChannelMetadata;
-                            const channelValues = frozenChannelValues(metadata);
-                            return Object.freeze({
-                                timeSeconds: frame.time,
-                                value: Object.freeze([...frame.result.values]),
-                                ...(channelValues ? { channelValues } : {}),
-                                ...(typeof metadata?.sampleRate === 'number'
-                                    ? { sampleRate: metadata.sampleRate }
-                                    : {}),
-                            });
-                        })
-                    )
-                );
+                return ok(Object.freeze(frames.map(({ result, time }) => pluginAudioFeatureFrame(time, result))));
             },
             sampleFeatureMatrix(args: {
                 trackId: string;
