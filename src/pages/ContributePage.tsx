@@ -1,5 +1,5 @@
+import { BackToHomeLink } from '../components/BackToHomeLink';
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { FaPatreon, FaYoutube, FaXTwitter, FaDiscord, FaGithub, FaStar } from 'react-icons/fa6';
 import kofi from '@assets/kofi.png';
 
@@ -7,7 +7,7 @@ const ContributePage: React.FC = () => {
     return (
         <div className="min-h-screen bg-neutral-800 text-neutral-200 px-6 py-10">
             <main className="max-w-3xl mx-auto">
-                <div className="flex justify-between items-start mb-10">
+                <div className="mb-10 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 className="text-4xl font-extrabold tracking-tight text-white">Contribute</h1>
                         <p className="mt-3 text-neutral-400 leading-relaxed max-w-2xl">
@@ -15,12 +15,7 @@ const ContributePage: React.FC = () => {
                             keeps the app running, builds new features, and motivates continued development.
                         </p>
                     </div>
-                    <Link
-                        to="/"
-                        className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium shrink-0"
-                    >
-                        Back to Home
-                    </Link>
+                    <BackToHomeLink />
                 </div>
 
                 <div className="space-y-8">
@@ -116,12 +111,6 @@ const ContributePage: React.FC = () => {
                             </a>
                         </div>
                     </section>
-                </div>
-
-                <div className="mt-12">
-                    <Link to="/" className="px-4 py-2 rounded bg-neutral-800 hover:bg-neutral-700 text-xs font-medium">
-                        Back to Home
-                    </Link>
                 </div>
             </main>
         </div>

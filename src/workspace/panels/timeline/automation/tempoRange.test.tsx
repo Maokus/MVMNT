@@ -11,9 +11,16 @@ import TempoLaneHeader from './TempoLaneHeader';
 import { isValueRangeWheel } from './valueRangeWheel';
 
 const originalTimeline = useTimelineStore.getState().timeline;
+const { timelineView: originalView, transport: originalTransport } = useTimelineStore.getState();
 
 afterEach(() => {
-    act(() => useTimelineStore.setState({ timeline: originalTimeline }));
+    act(() =>
+        useTimelineStore.setState({
+            timeline: originalTimeline,
+            timelineView: originalView,
+            transport: originalTransport,
+        })
+    );
 });
 
 function RangeReadout() {
@@ -149,9 +156,11 @@ describe('tempo keyframe selection', () => {
             </TempoRangeProvider>
         );
         const chart = screen.getByLabelText('Tempo BPM chart');
-        Object.assign(chart, { setPointerCapture: vi.fn() });
-        const point = container.querySelector('[data-tempo-keyframe-tick="960"]');
-        expect(point).not.toBeNull();
+        const captureChart = vi.fn();
+        Object.assign(chart, { setPointerCapture: captureChart });
+        const point = container.querySelector<SVGRectElement>('[data-tempo-keyframe-tick="960"]')!;
+        const capturePoint = vi.fn();
+        Object.assign(point, { setPointerCapture: capturePoint });
 
         const pointerDown = new Event('pointerdown', { bubbles: true, cancelable: true });
         Object.defineProperties(pointerDown, {
@@ -160,13 +169,42 @@ describe('tempo keyframe selection', () => {
             clientX: { value: 100 },
             clientY: { value: 50 },
         });
-        fireEvent(point!, pointerDown);
+        fireEvent(point, pointerDown);
         expect(screen.getByLabelText('Tempo point BPM')).toHaveProperty('value', '160');
         fireEvent.pointerUp(window, { pointerId: 1 });
-        fireEvent.click(point!);
+        fireEvent.click(point);
 
+        expect(captureChart).not.toHaveBeenCalled();
+        expect(capturePoint).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Tempo point tick')).toHaveProperty('value', '960');
         expect(useTimelineStore.getState().timeline.tempoAutomation?.keyframes).toEqual(keyframes);
+    });
+
+    it('creates consecutive tempo points in the chart while the previous point editor is open', () => {
+        act(() =>
+            useTimelineStore.setState({
+                timeline: {
+                    ...originalTimeline,
+                    tempoAutomation: { enabled: true, keyframes: [{ tick: 0, bpm: 120 }] },
+                },
+                timelineView: { startTick: 0, endTick: 4000 },
+                transport: { ...originalTransport, quantize: 'off', adaptiveSnap: false },
+            })
+        );
+        render(
+            <TempoRangeProvider>
+                <TempoAutomationLane width={500} height={120} />
+            </TempoRangeProvider>
+        );
+        const chart = screen.getByLabelText('Tempo BPM chart');
+        for (const [index, clientX] of [120, 270, 395].entries()) {
+            fireEvent.click(chart, { clientX, clientY: 2, detail: 1 });
+            fireEvent.click(chart, { clientX, clientY: 2, detail: 2 });
+            fireEvent.doubleClick(chart, { clientX, clientY: 2 });
+            expect(useTimelineStore.getState().timeline.tempoAutomation?.keyframes).toHaveLength(index + 2);
+            const editor = screen.getByLabelText('Tempo point BPM').parentElement;
+            expect(editor?.parentElement).toBe(chart.previousElementSibling);
+        }
     });
 });
 

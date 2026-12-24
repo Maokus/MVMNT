@@ -6,8 +6,32 @@ import type {
 } from './automation.js';
 import type { BuildInfo, UpdateCheckResult } from './build-info.js';
 
+export const WORKSPACE_PANEL_IDS = ['assets', 'elements', 'properties', 'macros'] as const;
+export type WorkspacePanelId = (typeof WORKSPACE_PANEL_IDS)[number];
+export const WORKSPACE_PANEL_LABELS: Record<WorkspacePanelId, string> = {
+    assets: 'Assets',
+    elements: 'Elements',
+    properties: 'Properties',
+    macros: 'Macros',
+};
+
+/** Visible panel tabs, or null when no editor workspace is open. */
+export type DesktopWorkspaceMenuState = WorkspacePanelId[] | null;
+
 export type DesktopMenuCommand =
-    'new' | 'open' | 'save' | 'save-as' | 'undo' | 'redo' | 'recovery' | 'storage' | 'help' | 'controls' | 'community';
+    | 'new'
+    | 'open'
+    | 'save'
+    | 'save-as'
+    | 'undo'
+    | 'redo'
+    | 'recovery'
+    | 'storage'
+    | 'help'
+    | 'controls'
+    | 'community'
+    | 'reset-layout'
+    | `toggle-panel:${WorkspacePanelId}`;
 
 export type DesktopOpenKind = 'project' | 'plugin';
 
@@ -178,6 +202,7 @@ export interface MvmntDesktopApi {
     };
     menu: {
         onCommand(callback: (command: DesktopMenuCommand) => void): () => void;
+        setWorkspaceState(state: DesktopWorkspaceMenuState): void;
     };
     lifecycle: {
         onCloseRequest(callback: () => void): () => void;

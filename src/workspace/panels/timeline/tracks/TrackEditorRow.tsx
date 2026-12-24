@@ -3,6 +3,7 @@ import { FaTrash, FaGripVertical, FaVolumeUp } from 'react-icons/fa';
 import { useTimelineStore } from '@state/timelineStore';
 import { useSelectionStore } from '@state/selectionStore';
 import { computeTrackRowSizing } from './trackRowSizing';
+import { TrackGainControl } from './TrackGainControl';
 
 interface TrackEditorRowProps {
     trackId: string;
@@ -16,7 +17,6 @@ const TrackEditorRow: React.FC<TrackEditorRowProps> = ({ trackId, isDragOver, dr
     const updateTrack = useTimelineStore((s) => s.updateTrack);
     const selected = useSelectionStore((s) => s.selectedTrackIds.includes(trackId));
     const selectTracks = useSelectionStore((s) => s.selectTracks);
-    const setTrackGain = useTimelineStore((s) => s.setTrackGain);
     const setTrackMute = useTimelineStore((s) => s.setTrackMute);
     const setTrackSolo = useTimelineStore((s) => s.setTrackSolo);
     const midiPreviewEnabled = useTimelineStore((s) => Boolean(s.midiPreviewTrackIds[trackId]));
@@ -131,56 +131,8 @@ const TrackEditorRow: React.FC<TrackEditorRowProps> = ({ trackId, isDragOver, dr
                         </button>
                     </div>
                 )}
-                {/* Gain (dB) text input for audio tracks. 0.0 dB => gain 1. */}
                 {track.type === 'audio' && (
-                    <div
-                        className="timeline-track-editor-row__gain"
-                        onClick={(e) => e.stopPropagation()}
-                        title={`Gain ${(track as any).gain?.toFixed?.(3)} (linear)`}
-                    >
-                        <span className="opacity-70" style={{ fontSize: smallFontSize }}>
-                            dB
-                        </span>
-                        {(() => {
-                            // Convert current linear gain to dB for display; guard against zero.
-                            const lin = (track as any).gain ?? 1;
-                            const db = lin > 0 ? 20 * Math.log10(lin) : -Infinity;
-                            const display = isFinite(db) ? db.toFixed(1) : '-inf';
-                            return (
-                                <input
-                                    aria-label="Track gain (dB)"
-                                    className="w-8 rounded border border-neutral-800 bg-neutral-800 px-1 text-neutral-200 focus:border-blue-400 focus:outline-none"
-                                    type="text"
-                                    defaultValue={display}
-                                    style={{ height: pillHeight, minHeight: pillHeight, fontSize: smallFontSize }}
-                                    onBlur={(e) => {
-                                        const raw = e.target.value.trim().toLowerCase();
-                                        let valDb: number;
-                                        if (raw === '-inf' || raw === 'inf' || raw === '−inf') {
-                                            valDb = -120; // treat as very low floor
-                                        } else {
-                                            const parsed = parseFloat(raw);
-                                            valDb = isFinite(parsed) ? parsed : 0;
-                                        }
-                                        // Clamp dB range: -60dB (near silent) to +6dB (~2x)
-                                        valDb = Math.max(-60, Math.min(6, valDb));
-                                        const linNew = Math.pow(10, valDb / 20);
-                                        void setTrackGain(trackId, linNew);
-                                        // Normalize formatting after commit
-                                        e.target.value = valDb.toFixed(1);
-                                    }}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            (e.target as HTMLInputElement).blur();
-                                        } else if (e.key === 'Escape') {
-                                            (e.target as HTMLInputElement).value = display;
-                                            (e.target as HTMLInputElement).blur();
-                                        }
-                                    }}
-                                />
-                            );
-                        })()}
-                    </div>
+                    <TrackGainControl track={track} height={pillHeight} fontSize={smallFontSize} />
                 )}
             </div>
             {/* Delete */}

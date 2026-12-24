@@ -9,6 +9,7 @@ import AssetSelect from '@workspace/forms/inputs/AssetSelect';
 import { Button } from '@workspace/components/Button';
 import { MACRO_CREATE_FAILED, MACRO_NAME_REQUIRED, MACRO_RENAME_FAILED } from '@workspace/userMessages';
 import { useMacroAssignments } from '@state/scene';
+import type { MacroOptions } from '@state/scene/macros';
 import { useSceneStore } from '@state/sceneStore';
 import { effectiveMacroInputOptions } from './macroInputOptions';
 
@@ -142,6 +143,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
         step: '',
         options: '',
         accept: '.mid,.midi',
+        trackType: 'midi' as 'midi' | 'audio',
     });
 
     useEffect(() => {
@@ -263,13 +265,12 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 if (typeof value !== 'string' || value.trim() === '') value = 'Arial|400';
                 break;
             case 'timelineTrackRef':
-                // Store a single track id or null initially
-                value = null;
+                value = newMacro.value || null;
                 break;
         }
 
         // Prepare options
-        const options: any = {};
+        const options: MacroOptions = {};
         if (newMacro.type === 'number') {
             if (newMacro.min) options.min = parseFloat(newMacro.min);
             if (newMacro.max) options.max = parseFloat(newMacro.max);
@@ -284,6 +285,8 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 });
         } else if (newMacro.type === 'file') {
             if (newMacro.accept) options.accept = newMacro.accept;
+        } else if (newMacro.type === 'timelineTrackRef') {
+            options.allowedTrackTypes = [newMacro.trackType];
         }
 
         // Create the macro
@@ -299,6 +302,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 step: '',
                 options: '',
                 accept: '.mid,.midi',
+                trackType: 'midi',
             });
         } else {
             alert(MACRO_CREATE_FAILED);
@@ -830,7 +834,39 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                                 <option value="timelineTrackRef">Timeline Track</option>
                             </select>
                         </div>
-                        {newMacro.type !== 'font' && (
+                        {newMacro.type === 'timelineTrackRef' && (
+                            <>
+                                <div className="form-group">
+                                    <label htmlFor="newMacroTrackType">Track Type:</label>
+                                    <select
+                                        id="newMacroTrackType"
+                                        value={newMacro.trackType}
+                                        onChange={(e) => {
+                                            const trackType = e.target.value === 'audio' ? 'audio' : 'midi';
+                                            setNewMacro((prev) => ({ ...prev, trackType, value: '' }));
+                                        }}
+                                    >
+                                        <option value="midi">MIDI</option>
+                                        <option value="audio">Audio</option>
+                                    </select>
+                                </div>
+                                <div className="form-group">
+                                    <label htmlFor="newMacroValue">Default Value:</label>
+                                    <TimelineTrackSelect
+                                        id="newMacroValue"
+                                        value={newMacro.value || null}
+                                        schema={{ allowedTrackTypes: [newMacro.trackType] }}
+                                        onChange={(value) =>
+                                            setNewMacro((prev) => ({
+                                                ...prev,
+                                                value: typeof value === 'string' ? value : '',
+                                            }))
+                                        }
+                                    />
+                                </div>
+                            </>
+                        )}
+                        {newMacro.type !== 'font' && newMacro.type !== 'timelineTrackRef' && (
                             <div className="form-group">
                                 <label htmlFor="newMacroValue">Default Value:</label>
                                 <input

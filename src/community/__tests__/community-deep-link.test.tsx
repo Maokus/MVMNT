@@ -113,6 +113,12 @@ describe('ITEM_ID_REGEX', () => {
 // ── CommunityPage deep-link behaviour ─────────────────────────────────────────
 
 describe('CommunityPage deep link', () => {
+    it('offers both Home and Workspace navigation in the header', async () => {
+        await renderPage('/community');
+        expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/');
+        expect(screen.getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute('href', '/workspace');
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         mockFetchItems.mockResolvedValue([]);

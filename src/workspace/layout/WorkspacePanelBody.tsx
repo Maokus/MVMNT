@@ -18,7 +18,7 @@ import AssetManagerPanel from '@workspace/panels/asset-manager/AssetManagerPanel
 import MacroConfig from '@workspace/panels/properties/MacroConfig';
 import { useSceneSelection } from '@context/SceneSelectionContext';
 import { useVisualizer } from '@context/VisualizerContext';
-import type { WorkspacePanelId } from '@state/workspacePanelsStore';
+import { useWorkspacePanelsStore, type WorkspacePanelId } from '@state/workspacePanelsStore';
 
 interface WorkspacePanelBodyProps {
     id: WorkspacePanelId;
@@ -58,8 +58,9 @@ export const WorkspacePanelBody: React.FC<WorkspacePanelBodyProps> = ({ id }) =>
 
     const handleAddElementAndCloseDropdown = useCallback(
         (elementType: string) => {
-            addElement(elementType);
+            const created = addElement(elementType);
             setShowAddElementDropdown(false);
+            if (created) useWorkspacePanelsStore.getState().activateIfAvailable('properties', 'elements');
         },
         [addElement]
     );

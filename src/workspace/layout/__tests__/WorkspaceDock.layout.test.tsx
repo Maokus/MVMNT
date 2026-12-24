@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WorkspaceDock from '../WorkspaceDock';
 import { useWorkspacePanelsStore, type DockSide } from '@state/workspacePanelsStore';
@@ -36,12 +36,18 @@ afterEach(() => {
 });
 
 describe('dock panel width constraints', () => {
-    it('shows Macros beside Properties after restoring the default layout', () => {
+    it('shows Elements above Properties and Macros after restoring the default layout', () => {
         useWorkspacePanelsStore.getState().reset();
         render(<WorkspaceDock side="right" />);
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Elements', 'Properties', 'Macros']);
+        const [upper, lower] = screen.getAllByRole('tablist');
+        const elements = within(upper).getByRole('tab', { name: 'Elements' });
+        const properties = within(lower).getByRole('tab', { name: 'Properties' });
+        expect(within(upper).getAllByRole('tab')).toEqual([elements]);
+        expect(elements).toHaveAttribute('aria-selected', 'true');
+        expect(properties).toHaveAttribute('aria-selected', 'true');
         fireEvent.click(screen.getByRole('tab', { name: 'Macros' }));
         expect(screen.getByRole('tab', { name: 'Macros' })).toHaveAttribute('aria-selected', 'true');
+        expect(elements).toHaveAttribute('aria-selected', 'true');
     });
 
     it.each<DockSide>(['left', 'right', 'top', 'bottom'])('keeps many property tabs within the %s dock', (side) => {

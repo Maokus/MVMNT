@@ -1,7 +1,7 @@
+import { BackToHomeLink } from '../components/BackToHomeLink';
 import React from 'react';
 import { BUILD_INFO } from '@app/build-info';
 // Using Tailwind component classes defined in tailwind.css
-import { Link } from 'react-router-dom';
 
 /**
  * Changelog / Updates page. Keep recent notable changes here.
@@ -10,16 +10,14 @@ const ChangelogPage: React.FC = () => {
     return (
         <div className="min-h-screen bg-neutral-800 text-neutral-200 px-6 py-10">
             <main className="max-w-4xl mx-auto">
-                <div className="flex justify-between items-start mb-10">
+                <div className="mb-10 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 className="text-4xl font-extrabold tracking-tight text-white">Changelog</h1>
                         <p className="mt-3 text-neutral-400 text-sm">
                             Recent updates for MVMNT v{BUILD_INFO.displayVersion}.
                         </p>
                     </div>
-                    <Link to="/" className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">
-                        Back to Home
-                    </Link>
+                    <BackToHomeLink />
                 </div>
 
                 <div className="space-y-10">

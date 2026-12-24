@@ -18,6 +18,8 @@ interface TempoAutomationLaneProps {
 }
 
 interface DragState {
+    pointerId: number;
+    target: SVGRectElement;
     tick: number;
     bpm: number;
     startX: number;
@@ -117,13 +119,20 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
     );
 
     const handlePointerDown = useCallback(
-        (event: React.PointerEvent, tick: number, bpm: number) => {
+        (event: React.PointerEvent<SVGRectElement>, tick: number, bpm: number) => {
             if (event.button !== 0) return;
             event.preventDefault();
             event.stopPropagation();
-            svgRef.current?.setPointerCapture(event.pointerId);
             selectAtTick(tick);
-            setDrag({ tick, bpm, startX: event.clientX, startY: event.clientY, moved: false });
+            setDrag({
+                pointerId: event.pointerId,
+                target: event.currentTarget,
+                tick,
+                bpm,
+                startX: event.clientX,
+                startY: event.clientY,
+                moved: false,
+            });
             setDraft({ tick, bpm });
         },
         [selectAtTick]
@@ -131,12 +140,16 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
 
     const handlePointerMove = useCallback(
         (event: React.PointerEvent) => {
-            if (!drag || !svgRef.current) return;
+            if (!drag || drag.pointerId !== event.pointerId || !svgRef.current) return;
             const rect = svgRef.current.getBoundingClientRect();
             const dx = event.clientX - drag.startX;
             const dy = event.clientY - drag.startY;
             if (!drag.moved && Math.max(Math.abs(dx), Math.abs(dy)) < 3) return;
-            if (!drag.moved) setDrag((current) => (current ? { ...current, moved: true } : current));
+            if (!drag.moved) {
+                // Capture on the point only after movement so a simple click is not sent to the background.
+                drag.target.setPointerCapture?.(event.pointerId);
+                setDrag((current) => (current ? { ...current, moved: true } : current));
+            }
             const constrainHorizontal = event.shiftKey && Math.abs(dx) >= Math.abs(dy);
             const constrainVertical = event.shiftKey && Math.abs(dy) > Math.abs(dx);
             const tick =
@@ -189,10 +202,22 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
     );
 
     useEffect(() => {
-        const onPointerUp = () => finishDrag();
+        if (!drag) return;
+        const onPointerUp = (event: PointerEvent) => {
+            if (event.pointerId === drag.pointerId) finishDrag();
+        };
+        const onPointerCancel = (event: PointerEvent) => {
+            if (event.pointerId !== drag.pointerId) return;
+            setDrag(null);
+            setDraft(null);
+        };
         window.addEventListener('pointerup', onPointerUp);
-        return () => window.removeEventListener('pointerup', onPointerUp);
-    }, [finishDrag]);
+        window.addEventListener('pointercancel', onPointerCancel);
+        return () => {
+            window.removeEventListener('pointerup', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerCancel);
+        };
+    }, [drag, finishDrag]);
 
     return (
         <div
@@ -211,7 +236,59 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
                 }
             }}
         >
-            <div className="border-b border-neutral-800" style={{ height: AUTOMATION_HEADER_HEIGHT }} />
+            <div
+                className="flex items-center justify-end border-b border-neutral-800 px-2"
+                style={{ height: AUTOMATION_HEADER_HEIGHT }}
+            >
+                {selected && (
+                    <div
+                        key={selected.tick}
+                        className="flex h-5 items-center gap-1 rounded border border-neutral-800 bg-neutral-900 px-1.5 text-[9px]"
+                        onPointerDown={(event) => event.stopPropagation()}
+                    >
+                        <span className="text-amber-300">
+                            {isBasePoint(selected.tick) ? 'Bar 1 base' : `Tick ${selected.tick}`}
+                        </span>
+                        {!isBasePoint(selected.tick) && (
+                            <input
+                                aria-label="Tempo point tick"
+                                type="number"
+                                min={0}
+                                step={1}
+                                defaultValue={selected.tick}
+                                className="w-14 rounded bg-neutral-800 px-1 text-white"
+                                onBlur={(event) => updateSelected({ tick: Number(event.target.value) })}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter') event.currentTarget.blur();
+                                }}
+                            />
+                        )}
+                        <input
+                            aria-label="Tempo point BPM"
+                            type="number"
+                            min={1}
+                            max={999}
+                            step={0.1}
+                            defaultValue={selected.bpm}
+                            className="w-12 rounded bg-neutral-800 px-1 text-white"
+                            onBlur={(event) => updateSelected({ bpm: Number(event.target.value) })}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') event.currentTarget.blur();
+                            }}
+                        />
+                        {!isBasePoint(selected.tick) && (
+                            <Button
+                                variant="ghost"
+                                size="full"
+                                onClick={deleteSelected}
+                                className="text-[9px] hover:text-red-300"
+                            >
+                                Delete
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
             <svg
                 ref={svgRef}
                 aria-label="Tempo BPM chart"
@@ -228,7 +305,7 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
                 }}
             >
                 {gridLines.map((bpm) => (
-                    <g key={bpm}>
+                    <g key={bpm} className="pointer-events-none">
                         <line x1={0} x2={width} y1={bpmToY(bpm)} y2={bpmToY(bpm)} stroke="rgba(255,255,255,0.06)" />
                         <text x={4} y={bpmToY(bpm) - 2} className="fill-neutral-600 text-[8px] select-none">
                             {bpm}
@@ -297,61 +374,13 @@ const TempoAutomationLane: React.FC<TempoAutomationLaneProps> = ({ width, height
                         x={width / 2}
                         y={chartHeight / 2}
                         textAnchor="middle"
-                        className="fill-neutral-500 text-[11px] select-none"
+                        className="pointer-events-none fill-neutral-500 text-[11px] select-none"
                     >
                         Double-click to add a tempo change
                     </text>
                 )}
             </svg>
 
-            {selected && (
-                <div
-                    key={selected.tick}
-                    className="absolute right-2 top-1 flex items-center gap-1 rounded border border-neutral-800 bg-neutral-900 px-1.5 py-1 text-[9px] "
-                    onPointerDown={(event) => event.stopPropagation()}
-                >
-                    <span className="text-amber-300">
-                        {isBasePoint(selected.tick) ? 'Bar 1 base' : `Tick ${selected.tick}`}
-                    </span>
-                    {!isBasePoint(selected.tick) && (
-                        <input
-                            aria-label="Tempo point tick"
-                            type="number"
-                            min={0}
-                            step={1}
-                            defaultValue={selected.tick}
-                            className="w-14 rounded bg-neutral-800 px-1 text-white"
-                            onBlur={(event) => updateSelected({ tick: Number(event.target.value) })}
-                            onKeyDown={(event) => {
-                                if (event.key === 'Enter') event.currentTarget.blur();
-                            }}
-                        />
-                    )}
-                    <input
-                        aria-label="Tempo point BPM"
-                        type="number"
-                        min={1}
-                        max={999}
-                        step={0.1}
-                        defaultValue={selected.bpm}
-                        className="w-12 rounded bg-neutral-800 px-1 text-white"
-                        onBlur={(event) => updateSelected({ bpm: Number(event.target.value) })}
-                        onKeyDown={(event) => {
-                            if (event.key === 'Enter') event.currentTarget.blur();
-                        }}
-                    />
-                    {!isBasePoint(selected.tick) && (
-                        <Button
-                            variant="ghost"
-                            size="full"
-                            onClick={deleteSelected}
-                            className="text-[9px] hover:text-red-300"
-                        >
-                            Delete
-                        </Button>
-                    )}
-                </div>
-            )}
             {menu && (
                 <CommandContextMenu
                     position={menu}

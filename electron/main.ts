@@ -28,12 +28,13 @@ import {
     session,
     shell,
     utilityProcess,
-    type MenuItemConstructorOptions,
 } from 'electron';
+import { applicationMenuTemplate, updateWorkspaceMenu } from './application-menu.js';
 import { createBuildInfo, resolveUpdateAvailability, type UpdateCheckResult } from './shared/build-info.js';
 import type {
     CloseRequestResult,
     DesktopMenuCommand,
+    DesktopWorkspaceMenuState,
     DesktopOpenKind,
     DesktopOpenResult,
     DesktopRecentDocument,
@@ -849,63 +850,6 @@ function sendMenuCommand(command: DesktopMenuCommand): void {
     mainWindow?.webContents.send('menu:command', command);
 }
 
-function buildApplicationMenu(): Menu {
-    const isMac = process.platform === 'darwin';
-    const fileMenu: MenuItemConstructorOptions = {
-        label: 'File',
-        submenu: [
-            { label: 'New', accelerator: 'CmdOrCtrl+N', click: () => sendMenuCommand('new') },
-            { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => sendMenuCommand('open') },
-            {
-                role: 'recentDocuments',
-                submenu: [{ role: 'clearRecentDocuments' }],
-            },
-            { type: 'separator' },
-            { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save') },
-            { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as') },
-            { type: 'separator' },
-            { label: 'Recovery Versions…', click: () => sendMenuCommand('recovery') },
-            { label: 'Storage & Caches…', click: () => sendMenuCommand('storage') },
-            { type: 'separator' },
-            isMac ? { role: 'close' } : { role: 'quit' },
-        ],
-    };
-    const template: MenuItemConstructorOptions[] = [
-        ...(isMac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
-        fileMenu,
-        { role: 'editMenu' },
-        {
-            label: 'View',
-            submenu: [
-                { role: 'reload' },
-                { role: 'forceReload' },
-                { role: 'toggleDevTools' },
-                { type: 'separator' },
-                { role: 'resetZoom', accelerator: 'CmdOrCtrl+Alt+0' },
-                { role: 'zoomIn' },
-                { role: 'zoomOut' },
-                { type: 'separator' },
-                { role: 'togglefullscreen' },
-            ],
-        },
-        { role: 'windowMenu' },
-        {
-            role: 'help',
-            submenu: [
-                { label: 'Getting Started…', click: () => sendMenuCommand('help') },
-                { label: 'Controls…', click: () => sendMenuCommand('controls') },
-                { label: 'Community…', click: () => sendMenuCommand('community') },
-                { type: 'separator' },
-                {
-                    label: 'MVMNT on GitHub',
-                    click: () => void shell.openExternal('https://github.com/Maokus/MVMNT'),
-                },
-            ],
-        },
-    ];
-    return Menu.buildFromTemplate(template);
-}
-
 function contentType(filePath: string): string {
     const types: Record<string, string> = {
         '.html': 'text/html; charset=utf-8',
@@ -1221,6 +1165,11 @@ function installIpcHandlers(): void {
         documentDirty = value === true;
         updateWindowTitle();
     });
+    ipcMain.on('menu:workspace-state', (event, state: DesktopWorkspaceMenuState) => {
+        if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return;
+        if (state !== null && !Array.isArray(state)) return;
+        updateWorkspaceMenu(Menu.getApplicationMenu(), state);
+    });
     ipcMain.handle('app:get-version', () => buildInfo.version);
     ipcMain.handle('app:get-build-info', () => buildInfo);
     ipcMain.handle('app:check-for-updates', checkForUpdates);
@@ -1472,7 +1421,13 @@ async function createWindow(): Promise<void> {
         event.preventDefault();
         void requestClose();
     });
+    const clearWorkspaceMenu = () => updateWorkspaceMenu(Menu.getApplicationMenu(), null);
+    mainWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+        if (isMainFrame && !isSameDocument) clearWorkspaceMenu();
+    });
+    mainWindow.webContents.on('render-process-gone', clearWorkspaceMenu);
     mainWindow.on('closed', () => {
+        clearWorkspaceMenu();
         mainWindow = null;
     });
     mainWindow.once('ready-to-show', () => {
@@ -1614,7 +1569,16 @@ if (!hasSingleInstanceLock) {
                 console.warn('Could not register Windows file associations:', error);
             });
         }
-        Menu.setApplicationMenu(buildApplicationMenu());
+        if (process.platform === 'darwin') {
+            app.setAboutPanelOptions({ applicationVersion: buildInfo.displayVersion });
+        }
+        Menu.setApplicationMenu(
+            Menu.buildFromTemplate(
+                applicationMenuTemplate(process.platform, buildInfo, sendMenuCommand, () => {
+                    void shell.openExternal('https://github.com/Maokus/MVMNT');
+                })
+            )
+        );
         await createWindow();
         const startupPath = process.argv.find(isSupportedOpenPath);
         if (startupPath) void deliverOpenPath(startupPath);

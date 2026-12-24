@@ -6,15 +6,97 @@ import {
     normalizeSectionWeights,
     panelSide,
     sectionsFromStored,
+    DOCK_SIDES,
     WORKSPACE_PANEL_IDS,
     type DockSections,
 } from '../workspacePanelsStore';
+
+const initialSections = useWorkspacePanelsStore.getState().sections;
 
 const baseSections = (): DockSections => ({
     left: [{ tabs: ['assets'], active: 'assets' }],
     right: [{ tabs: ['elements', 'properties', 'macros'], active: 'elements' }],
     top: [],
     bottom: [],
+});
+
+const defaultSections: DockSections = {
+    ...baseSections(),
+    right: [
+        { tabs: ['elements'], active: 'elements' },
+        { tabs: ['properties', 'macros'], active: 'properties' },
+    ],
+};
+
+describe('conditional panel activation', () => {
+    beforeEach(reset);
+
+    it('leaves a shared tab group in place when the selection came from Elements', () => {
+        const before = useWorkspacePanelsStore.getState();
+        before.activateIfAvailable('properties', 'elements');
+        expect(useWorkspacePanelsStore.getState()).toBe(before);
+    });
+
+    it.each(DOCK_SIDES)('activates Properties in a different section of the %s dock', (side) => {
+        const store = useWorkspacePanelsStore.getState();
+        store.moveTab('elements', { side, sectionIndex: 0, tabIndex: 0, split: true });
+        store.moveTab('properties', { side, sectionIndex: 1, tabIndex: 0, split: true });
+        const sectionIndex = useWorkspacePanelsStore
+            .getState()
+            .sections[side].findIndex((section) => section.tabs.includes('properties'));
+        store.moveTab('assets', { side, sectionIndex, tabIndex: 1, split: false });
+        const before = useWorkspacePanelsStore.getState();
+
+        before.activateIfAvailable('properties', 'elements');
+
+        const after = useWorkspacePanelsStore.getState();
+        const target = after.sections[side].find((section) => section.tabs.includes('properties'));
+        expect(target?.active).toBe('properties');
+        expect(after.sections[side].find((section) => section.tabs.includes('elements'))?.active).toBe('elements');
+        for (const edge of DOCK_SIDES) {
+            expect(after.sections[edge].map((section) => section.tabs)).toEqual(
+                before.sections[edge].map((section) => section.tabs)
+            );
+        }
+        expect(after.hidden).toBe(before.hidden);
+        expect(after.widths).toBe(before.widths);
+        expect(after.heights).toBe(before.heights);
+        expect(after.sectionWeights).toBe(before.sectionWeights);
+    });
+
+    it('leaves an already active panel untouched', () => {
+        useWorkspacePanelsStore.getState().activate('properties');
+        const before = useWorkspacePanelsStore.getState();
+        before.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(before);
+    });
+
+    it('leaves a hidden panel closed and still lets explicit activation reopen it', () => {
+        useWorkspacePanelsStore.getState().toggle('properties');
+        const before = useWorkspacePanelsStore.getState();
+        before.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(before);
+
+        before.activate('properties');
+        const after = useWorkspacePanelsStore.getState();
+        expect(after.hidden.properties).toBe(false);
+        expect(after.sections.right[0].active).toBe('properties');
+    });
+
+    it('does not create a missing panel or switch tabs during a dock drag', () => {
+        useWorkspacePanelsStore.getState().setDragging('elements');
+        const dragging = useWorkspacePanelsStore.getState();
+        dragging.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(dragging);
+
+        useWorkspacePanelsStore.setState({
+            dragging: null,
+            sections: { ...baseSections(), right: [{ tabs: ['elements'], active: 'elements' }] },
+        });
+        const missing = useWorkspacePanelsStore.getState();
+        missing.activateIfAvailable('properties');
+        expect(useWorkspacePanelsStore.getState()).toBe(missing);
+    });
 });
 
 const reset = () =>
@@ -30,12 +112,8 @@ const reset = () =>
 describe('workspace panels store', () => {
     beforeEach(reset);
 
-    it('includes Macros alongside Properties in the default layout', () => {
-        useWorkspacePanelsStore.getState().reset();
-        const { sections, hidden } = useWorkspacePanelsStore.getState();
-        const propertiesSection = sections.right.find((section) => section.tabs.includes('properties'));
-        expect(propertiesSection?.tabs).toContain('macros');
-        expect(isPanelVisible(sections, hidden, 'macros')).toBe(true);
+    it('starts with Elements above the Properties and Macros group', () => {
+        expect(initialSections).toEqual(defaultSections);
     });
 
     it('shows a hidden panel and activates it in its section', () => {
@@ -283,7 +361,7 @@ describe('workspace panels store', () => {
         useWorkspacePanelsStore.getState().reset();
 
         const state = useWorkspacePanelsStore.getState();
-        expect(state.sections).toEqual(baseSections());
+        expect(state.sections).toEqual(defaultSections);
         expect(state.hidden).toEqual({ assets: false, elements: false, properties: false, macros: false });
         expect(state.widths).toEqual({ left: 220, right: 320 });
         expect(state.heights).toEqual({ top: 200, bottom: 200 });
@@ -370,13 +448,17 @@ describe('stacked section weights', () => {
         expect(useWorkspacePanelsStore.getState().sectionWeights).toEqual({ left: [1], right: [2, 1] });
 
         useWorkspacePanelsStore.getState().reset();
-        expect(useWorkspacePanelsStore.getState().sectionWeights).toEqual({ left: [1], right: [1] });
+        expect(useWorkspacePanelsStore.getState().sectionWeights).toEqual({ left: [1], right: [1, 1] });
     });
 });
 
 describe('sectionsFromStored', () => {
     it('falls back to the factory docks for an unreadable layout', () => {
-        expect(sectionsFromStored(null)).toEqual(baseSections());
+        expect(sectionsFromStored(null)).toEqual(defaultSections);
+    });
+
+    it('preserves an existing saved tab group that differs from the default', () => {
+        expect(sectionsFromStored(baseSections())).toEqual(baseSections());
     });
 
     it('re-docks a panel that the stored layout never mentions', () => {

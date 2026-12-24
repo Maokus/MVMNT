@@ -80,14 +80,17 @@ const SIZE_CLASSES: Record<Exclude<ButtonSize, 'full'>, string> = {
     md: 'px-3 py-1.5 text-[13px]',
 };
 
+export function buttonClasses(variant: ButtonVariant, size: ButtonSize, className?: string): string {
+    const sizeClasses = size === 'full' ? '' : ` ${SIZE_CLASSES[size]}`;
+    return `${VARIANT_CLASSES[variant]}${sizeClasses}${className ? ` ${className}` : ''}`;
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     { variant = 'secondary', size = 'sm', type, className, children, ...rest },
     ref
 ) {
-    const sizeClasses = size === 'full' ? '' : ` ${SIZE_CLASSES[size]}`;
-    const classes = `${VARIANT_CLASSES[variant]}${sizeClasses}${className ? ` ${className}` : ''}`;
     return (
-        <button ref={ref} {...rest} type={type ?? 'button'} className={classes}>
+        <button ref={ref} {...rest} type={type ?? 'button'} className={buttonClasses(variant, size, className)}>
             {children}
         </button>
     );

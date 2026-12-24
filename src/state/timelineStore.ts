@@ -615,13 +615,13 @@ const storeImpl: StateCreator<TimelineState> = (set, get) => ({
             throw error;
         }
     },
-    async setTrackGain(id: string, gain: number) {
+    async setTrackGain(id: string, gain: number, mergeKey?: string) {
         if (!id) return;
         try {
             await timelineCommandGateway.dispatchById(
                 'timeline.setTrackProperties',
                 { updates: [{ trackId: id, patch: { gain } }] },
-                { source: 'timeline-store' }
+                { source: 'timeline-store', mergeKey }
             );
         } catch (error) {
             console.error('[timelineStore] setTrackGain command failed', error);

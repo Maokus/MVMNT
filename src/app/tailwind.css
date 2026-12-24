@@ -49,7 +49,7 @@
     }
 
     .menu-bar {
-        @apply border-b px-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-5 h-12 shrink-0;
+        @apply border-b px-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 h-12 shrink-0;
         background-color: var(--twc-menubar);
         border-color: var(--twc-border);
     }
@@ -64,10 +64,6 @@
 
     .scene-name-section {
         @apply min-w-0 justify-center relative;
-    }
-
-    .quick-actions {
-        @apply justify-self-start;
     }
 
     .menu-actions {

@@ -1,3 +1,4 @@
+import { BackToHomeLink } from '../components/BackToHomeLink';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FaPlus, FaXmark } from 'react-icons/fa6';
@@ -171,12 +172,7 @@ const CommunityPage: React.FC = () => {
                     </div>
                     <div className="flex flex-col items-end gap-3">
                         <div className="flex gap-2">
-                            <Link
-                                to="/"
-                                className="px-4 py-2 rounded bg-neutral-700 hover:bg-neutral-600 text-sm font-medium text-neutral-300"
-                            >
-                                Back to Home
-                            </Link>
+                            <BackToHomeLink />
                             <Link
                                 to="/workspace"
                                 className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white"

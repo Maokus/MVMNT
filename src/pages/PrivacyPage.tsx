@@ -1,5 +1,5 @@
+import { BackToHomeLink } from '../components/BackToHomeLink';
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ANALYTICS_POLICY_VERSION, analytics } from '@app/analytics';
 import { useAnalyticsConsent } from '@app/useAnalyticsConsent';
 
@@ -31,16 +31,14 @@ export function PrivacyPage() {
     return (
         <main className="min-h-screen bg-neutral-800 px-6 py-10 text-neutral-200">
             <div className="mx-auto max-w-3xl">
-                <div className="mb-8 flex items-start justify-between gap-4">
+                <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 className="text-3xl font-bold text-white">Privacy</h1>
                         <p className="mt-2 text-sm text-neutral-400">
                             I built MVMNT to be useful without turning your projects into data.
                         </p>
                     </div>
-                    <Link className="rounded bg-neutral-800 px-4 py-2 text-sm hover:bg-neutral-700" to="/">
-                        Back to Home
-                    </Link>
+                    <BackToHomeLink />
                 </div>
 
                 <div className="space-y-6 leading-7 text-neutral-300">
