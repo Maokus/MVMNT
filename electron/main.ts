@@ -1,5 +1,6 @@
 import {
     access,
+    lstat,
     mkdir,
     open,
     readFile,
@@ -1071,15 +1072,19 @@ async function restoreActiveDocument(): Promise<DesktopOpenResult> {
 
 async function renameDocument(value: unknown): Promise<DesktopRenameResult> {
     try {
-        if (!activeDocumentPath) return { status: 'error', error: 'This project has not been saved yet.' };
+        const sourcePath = activeDocumentPath;
+        if (!sourcePath) return { status: 'error', error: 'This project has not been saved yet.' };
         if (!value || typeof value !== 'object') throw new Error('Invalid rename request.');
         const request = value as Partial<DesktopRenameRequest>;
         const filename = sanitizeSuggestedName(request.filename);
-        const targetPath = join(dirname(activeDocumentPath), filename);
-        if (targetPath === activeDocumentPath) return { status: 'renamed', displayName: basename(targetPath) };
+        const targetPath = join(dirname(sourcePath), filename);
+        if (targetPath === sourcePath) return { status: 'renamed', displayName: basename(targetPath) };
 
-        try {
-            await access(targetPath);
+        const existingTarget = await lstat(targetPath).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== 'ENOENT') throw error;
+            return null;
+        });
+        if (existingTarget) {
             const choice = await dialog.showMessageBox(mainWindow!, {
                 type: 'warning',
                 message: `A project named ${filename} already exists in this folder.`,
@@ -1089,13 +1094,14 @@ async function renameDocument(value: unknown): Promise<DesktopRenameResult> {
                 cancelId: 0,
             });
             if (choice.response !== 1) return { status: 'canceled' };
-            await rm(targetPath, { force: true });
-        } catch (error) {
-            const code = (error as NodeJS.ErrnoException)?.code;
-            if (code !== 'ENOENT') throw error;
         }
 
-        await rename(activeDocumentPath, targetPath);
+        if (activeDocumentPath !== sourcePath) {
+            return { status: 'error', error: 'The active project changed during the rename.' };
+        }
+
+        // Let the filesystem replace the destination atomically so it survives a failed rename.
+        await rename(sourcePath, targetPath);
         activeDocumentPath = targetPath;
         await persistDocumentState();
         updateWindowTitle();
