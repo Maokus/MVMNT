@@ -60,7 +60,10 @@ interface SceneSelectionState {
 
 interface SceneSelectionActions {
     selectElement: (elementId: string | null) => void;
-    selectNode: (nodeId: string, options?: { toggle?: boolean; range?: boolean; siblingIds?: string[] }) => void;
+    selectNode: (
+        nodeId: string,
+        options?: { toggle?: boolean; range?: boolean; siblingIds?: string[] }
+    ) => number | undefined;
     groupSelectedNodes: () => void;
     ungroupSelectedNodes: () => void;
     duplicateSelectedNodes: () => void;
@@ -175,8 +178,9 @@ export function SceneSelectionProvider({ children }: SceneSelectionProviderProps
             if (!normalized || isNodeEffectivelyLocked(state.graph, normalized)) return;
             const selection = useSelectionStore.getState();
             if (options?.range && options.siblingIds) {
-                selection.selectSceneNodeRange(options.siblingIds, normalized);
-            } else if (options?.toggle) {
+                return selection.selectSceneNodeRange(options.siblingIds, normalized);
+            }
+            if (options?.toggle) {
                 const current = selection.selectedNodeIds;
                 const conflicting = current.filter(
                     (id) =>

@@ -1,7 +1,7 @@
 import { createWithEqualityFn } from 'zustand/traditional';
 import { shallow } from 'zustand/shallow';
 import type { PropertyTarget } from '@automation/types';
-import type { SceneGraphState, SceneNode } from '@state/scene-graph';
+import { isNodeEffectivelyLocked, type SceneGraphState, type SceneNode } from '@state/scene-graph';
 
 let resolveChannelTarget: (channelId: string) => PropertyTarget | undefined = () => undefined;
 let resolveNodeIdForElement: (elementId: string) => string | undefined = () => undefined;
@@ -69,7 +69,8 @@ interface SelectionActions {
     selectElements(ids: string[]): void;
     selectSceneNodes(nodeIds: string[], activeNodeId?: string | null): void;
     toggleSceneNode(nodeId: string): void;
-    selectSceneNodeRange(siblingIds: string[], targetNodeId: string): void;
+    /** Select a sibling range and return how many locked nodes were skipped. */
+    selectSceneNodeRange(siblingIds: string[], targetNodeId: string): number;
     setEditingContainerId(nodeId: string | null): void;
     toggleNodeExpanded(nodeId: string): void;
     setNodesExpanded(nodeIds: string[], expanded: boolean): void;
@@ -254,16 +255,20 @@ export const useSelectionStore = createWithEqualityFn<SelectionStoreState>(
                 state.anchorNodeId && siblingIds.includes(state.anchorNodeId) ? state.anchorNodeId : targetNodeId;
             const start = siblingIds.indexOf(anchor);
             const end = siblingIds.indexOf(targetNodeId);
-            if (start < 0 || end < 0) return;
-            const selectedNodeIds = siblingIds.slice(Math.min(start, end), Math.max(start, end) + 1);
-            const normalized = normalizeAgainstCurrentGraph(selectedNodeIds);
+            if (start < 0 || end < 0) return 0;
+            const range = siblingIds.slice(Math.min(start, end), Math.max(start, end) + 1);
+            const normalized = normalizeAgainstCurrentGraph(range);
+            const graph = resolveSceneGraph();
+            const selectedNodeIds = graph ? normalized.filter((id) => !isNodeEffectivelyLocked(graph, id)) : normalized;
+            if (!selectedNodeIds.includes(targetNodeId)) return 0;
             set({
-                selectedNodeIds: normalized,
+                selectedNodeIds,
                 activeNodeId: targetNodeId,
                 anchorNodeId: anchor,
                 activeTarget: 'elements',
                 selectionPivot: null,
             });
+            return normalized.length - selectedNodeIds.length;
         },
         setEditingContainerId(nodeId) {
             set({ editingContainerId: nodeId });

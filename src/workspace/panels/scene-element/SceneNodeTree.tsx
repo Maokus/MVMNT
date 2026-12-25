@@ -221,12 +221,14 @@ function NodeRowImpl({ graph, node, siblingIds, depth, onSelectionFeedback, rend
             );
             return;
         }
-        onSelectionFeedback?.(null);
-        selectNode(node.id, {
+        const skippedLocked = selectNode(node.id, {
             toggle: event.metaKey || event.ctrlKey,
             range: event.shiftKey,
             siblingIds: [...siblingIds].reverse(),
         });
+        onSelectionFeedback?.(
+            skippedLocked ? `Skipped ${skippedLocked} locked ${skippedLocked === 1 ? 'item' : 'items'}` : null
+        );
         activatePropertiesForNode(node.id);
     };
     const command = (type: 'visible' | 'locked') => {
@@ -508,6 +510,7 @@ export function SceneNodeTree() {
     const expandedNodeIds = useSelectionStore((state) => state.expandedNodeIds);
     const { selectNode } = useSceneTreeActions();
     const treeRef = useRef<HTMLDivElement>(null);
+    const feedbackRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const [range, setRange] = useState({ start: 0, end: 40 });
     const flatRows = useMemo(() => flattenVisibleRows(graph, expandedNodeIds), [graph, expandedNodeIds]);
@@ -557,6 +560,7 @@ export function SceneNodeTree() {
         window.addEventListener('resize', update);
         const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
         observer?.observe(scroll ?? tree);
+        if (feedbackRef.current) observer?.observe(feedbackRef.current);
         return () => {
             scroll?.removeEventListener('scroll', update);
             window.removeEventListener('resize', update);
@@ -655,20 +659,11 @@ export function SceneNodeTree() {
             }}
         >
             <div className="scene-node-toolbar" role="toolbar" aria-label="Scene hierarchy actions">
-                <span
-                    className={selectionFeedback ? 'scene-node-selection-count text-amber-300' : 'sr-only'}
-                    role="status"
-                    title={selectionFeedback?.message}
-                >
-                    {selectionFeedback?.message}
+                <span className="scene-node-selection-count">
+                    {selectedNodeIds.length
+                        ? `${selectedNodeIds.length} selected`
+                        : flatRows.length > 0 && 'No selection'}
                 </span>
-                {!selectionFeedback && (
-                    <span className="scene-node-selection-count">
-                        {selectedNodeIds.length
-                            ? `${selectedNodeIds.length} selected`
-                            : flatRows.length > 0 && 'No selection'}
-                    </span>
-                )}
                 <button
                     disabled={!canGroup}
                     onClick={() => executeCommand(SCENE_COMMANDS.group)}
@@ -703,6 +698,13 @@ export function SceneNodeTree() {
                     <FaTrash />
                 </button>
                 <SceneGroupViewMenu />
+            </div>
+            <div
+                ref={feedbackRef}
+                className={selectionFeedback ? 'scene-node-selection-feedback' : 'sr-only'}
+                role="status"
+            >
+                {selectionFeedback?.message}
             </div>
             {menuPosition ? (
                 <CommandContextMenu

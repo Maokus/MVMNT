@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SceneSelectionProvider } from '@context/SceneSelectionContext';
 import { resetCommandsForTest } from '@context/commands/commandRegistry';
@@ -58,5 +58,34 @@ describe('selection feedback in the Elements panel', () => {
 
         expect(screen.getByRole('status')).toHaveTextContent('Element is locked');
         expect(useSelectionStore.getState().selectedNodeIds).toEqual([]);
+    });
+
+    it('skips locked rows in a shift-click range and includes them after unlocking', () => {
+        act(() => {
+            for (const elementId of ['first', 'middle', 'last']) {
+                command({ type: 'addElement', elementType: 'textOverlay', elementId });
+            }
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Lock middle' }));
+        fireEvent.click(screen.getByText('first'));
+        fireEvent.click(screen.getByText('last'), { shiftKey: true });
+
+        expect(screen.getByText('first').closest('[role="treeitem"]')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('middle').closest('[role="treeitem"]')).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByText('last').closest('[role="treeitem"]')).toHaveAttribute('aria-selected', 'true');
+        expect(useSelectionStore.getState()).toMatchObject({
+            selectedNodeIds: ['element:last', 'element:first'],
+            activeNodeId: 'element:last',
+            anchorNodeId: 'element:first',
+        });
+        expect(screen.getByText('2 selected')).toBeVisible();
+        expect(screen.getByRole('status')).toHaveTextContent('Skipped 1 locked item');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Unlock middle' }));
+        fireEvent.click(screen.getByText('last'), { shiftKey: true });
+
+        expect(screen.getByText('middle').closest('[role="treeitem"]')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('3 selected')).toBeVisible();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
 });
