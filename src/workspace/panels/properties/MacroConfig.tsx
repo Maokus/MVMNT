@@ -4,7 +4,7 @@ import { useMacros } from '@context/MacroContext';
 import FontInput from '@workspace/forms/inputs/FontInput';
 import TimelineTrackSelect from '@workspace/forms/inputs/TimelineTrackSelect';
 import { useNumberDrag } from '@workspace/forms/inputs/useNumberDrag';
-import ColorAlphaInput from '@workspace/forms/inputs/ColorAlphaInput';
+import { ColorField } from '@workspace/forms/inputs/ColorField';
 import AssetSelect from '@workspace/forms/inputs/AssetSelect';
 import { Button } from '@workspace/components/Button';
 import { MACRO_CREATE_FAILED, MACRO_NAME_REQUIRED, MACRO_RENAME_FAILED } from '@workspace/userMessages';
@@ -550,28 +550,21 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 return (
                     <input
                         type="checkbox"
+                        aria-label={macro.name}
                         checked={macro.value}
                         onChange={(e) => handleUpdateMacroValue(macro.name, e.target.checked)}
                     />
                 );
 
             case 'color':
-                return (
-                    <input
-                        type="color"
-                        value={macro.value}
-                        onChange={(e) => handleUpdateMacroValue(macro.name, e.target.value)}
-                    />
-                );
-
             case 'colorAlpha':
                 return (
-                    <ColorAlphaInput
-                        id={`macro-${macro.name}-color-alpha`}
+                    <ColorField
+                        id={`macro-${macro.name}-color`}
                         value={macro.value}
-                        schema={{ default: typeof macro.value === 'string' ? macro.value : '#ffffffff' }}
-                        disabled={false}
-                        title={`Macro ${macro.name} color`}
+                        schema={{ default: macroType === 'colorAlpha' ? '#FFFFFFFF' : '#000000' }}
+                        includeAlpha={macroType === 'colorAlpha'}
+                        triggerLabel={macro.name}
                         onChange={(next) => handleUpdateMacroValue(macro.name, next)}
                     />
                 );
@@ -579,7 +572,11 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
             case 'select':
                 const options = macro.options.selectOptions || [];
                 return (
-                    <select value={macro.value} onChange={(e) => handleUpdateMacroValue(macro.name, e.target.value)}>
+                    <select
+                        aria-label={macro.name}
+                        value={macro.value}
+                        onChange={(e) => handleUpdateMacroValue(macro.name, e.target.value)}
+                    >
                         {options.map((opt) => (
                             <option key={opt.value} value={opt.value}>
                                 {opt.label}
@@ -594,7 +591,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 const fileName = macro.value && macro.value.name ? macro.value.name : 'No file selected';
                 const accept = macro.options.accept || '*';
                 return (
-                    <div className="file-input-wrapper">
+                    <div className="macro-file-field">
                         <input
                             type="file"
                             accept={accept}
@@ -602,14 +599,18 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                             style={{ display: 'none' }}
                             id={`macro-file-${macro.name}`}
                         />
-                        <button
-                            type="button"
-                            className="inline-flex items-center gap-1.5 px-2 py-1 bg-blue-600 text-white rounded text-[11px] hover:bg-blue-700"
+                        <Button
+                            variant="panel"
+                            size="full"
+                            className="macro-file-trigger"
+                            aria-label={`Choose file for ${macro.name}`}
                             onClick={() => document.getElementById(`macro-file-${macro.name}`)?.click()}
                         >
                             <FaFolderOpen size={12} aria-hidden="true" /> Choose File
-                        </button>
-                        <span className="file-name">{fileName}</span>
+                        </Button>
+                        <span className="macro-file-name" title={fileName}>
+                            {fileName}
+                        </span>
                     </div>
                 );
 
@@ -697,15 +698,15 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 data-tutorial-target={macro.name === 'MIDITrack' ? 'connect-midi' : undefined}
             >
                 <div className="macro-control">
-                    <div
-                        className="flex-shrink-0 text-neutral-500 hover:text-neutral-300 cursor-grab active:cursor-grabbing px-0.5 self-center"
-                        title="Drag to reorder"
-                        draggable
-                        onDragStart={() => setDraggedIndex(index)}
-                    >
-                        <FaGripVertical size={10} />
-                    </div>
-                    <div className="macro-label">
+                    <div className="macro-row-header">
+                        <div
+                            className="shrink-0 cursor-grab px-0.5 text-neutral-500 hover:text-neutral-300 active:cursor-grabbing"
+                            title="Drag to reorder"
+                            draggable
+                            onDragStart={() => setDraggedIndex(index)}
+                        >
+                            <FaGripVertical size={10} aria-hidden="true" />
+                        </div>
                         {isEditingName ? (
                             <input
                                 ref={nameInputRef}
@@ -714,51 +715,50 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                                 onChange={(event) => setMacroNameDraft(event.target.value)}
                                 onBlur={() => finishEditingName(macro.name, true)}
                                 onKeyDown={(event) => handleNameKeyDown(event, macro.name)}
-                                className="outline-none text-sm px-1 py-0.5 rounded border border-[color:var(--twc-border)] bg-[color:var(--twc-control2)] text-white"
+                                className="macro-name-input"
                                 aria-label="Macro name"
                             />
                         ) : (
-                            <div className="flex items-center gap-1">
-                                <span
-                                    className="cursor-pointer"
-                                    title={macro.name}
-                                    onDoubleClick={() => handleStartEditingName(macro.name)}
-                                >
-                                    {macro.name}
-                                </span>
-                                <Button
-                                    variant="quiet"
-                                    size="full"
-                                    onClick={() => handleStartEditingName(macro.name)}
-                                    title="Edit macro name"
-                                    aria-label="Edit macro name"
-                                >
-                                    <FaPen size={14} />
-                                </Button>
-                            </div>
+                            <span
+                                className="macro-name"
+                                title={macro.name}
+                                onDoubleClick={() => handleStartEditingName(macro.name)}
+                            >
+                                {macro.name}
+                            </span>
                         )}
+                        <div className="macro-actions">
+                            <Button
+                                variant="quiet"
+                                size="full"
+                                disabled={isEditingName}
+                                onClick={() => handleStartEditingName(macro.name)}
+                                title="Edit macro name"
+                                aria-label="Edit macro name"
+                            >
+                                <FaPen size={12} aria-hidden="true" />
+                            </Button>
+                            <Button
+                                variant="quiet"
+                                size="full"
+                                onClick={() => handleShowAssignmentDialog(macro.name)}
+                                title="Manage Assignments"
+                                aria-label="Manage Assignments"
+                            >
+                                <FaLink size={14} aria-hidden="true" />
+                            </Button>
+                            <Button
+                                variant="quiet"
+                                size="full"
+                                onClick={() => handleDeleteMacro(macro.name)}
+                                title="Delete Macro"
+                                aria-label="Delete Macro"
+                            >
+                                <FaTrash size={13} aria-hidden="true" />
+                            </Button>
+                        </div>
                     </div>
-                    {renderMacroInput({ ...macro, options: config.options }, config)}
-                    <div className="macro-actions">
-                        <Button
-                            variant="quiet"
-                            size="full"
-                            onClick={() => handleShowAssignmentDialog(macro.name)}
-                            title="Manage Assignments"
-                            aria-label="Manage Assignments"
-                        >
-                            <FaLink size={14} />
-                        </Button>
-                        <Button
-                            variant="quiet"
-                            size="full"
-                            onClick={() => handleDeleteMacro(macro.name)}
-                            title="Delete Macro"
-                            aria-label="Delete Macro"
-                        >
-                            <FaTrash size={14} />
-                        </Button>
-                    </div>
+                    <div className="macro-value">{renderMacroInput({ ...macro, options: config.options }, config)}</div>
                 </div>
                 <MacroAssignmentList assignments={assignments} />
             </div>

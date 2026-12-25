@@ -70,7 +70,7 @@ export const WorkspacePanelBody: React.FC<WorkspacePanelBodyProps> = ({ id }) =>
             return <AssetManagerPanel />;
         case 'macros':
             return (
-                <div className="flex-1 overflow-y-auto p-3">
+                <div className="min-w-0 flex-1 overflow-y-auto p-3">
                     <MacroConfig visualizer={visualizer} />
                 </div>
             );

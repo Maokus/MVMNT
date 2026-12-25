@@ -236,15 +236,6 @@
         @apply text-[11px] text-neutral-300 italic;
     }
 
-    .file-input-wrapper {
-        @apply flex items-center gap-2;
-    }
-
-    /* .btn-file removed; migrated to inline classes */
-    .file-name {
-        @apply text-[11px] text-neutral-300 italic whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px];
-    }
-
     .file-preview {
         @apply mt-1 border border-dashed rounded p-2 min-h-[50px] flex items-center justify-center bg-white/5;
         border-color: var(--twc-control2);
@@ -499,7 +490,9 @@
 
     /* Macro UI */
     .macro-config {
-        @apply mb-5;
+        @apply mb-5 min-w-0;
+        container: macros / inline-size;
+        --macro-field-height: 26px;
     }
 
     .macro-header {
@@ -510,9 +503,8 @@
         @apply m-0 text-base text-neutral-300;
     }
 
-    /* .macro-add-btn removed; migrated to inline classes */
     .macro-list {
-        @apply border rounded overflow-y-auto;
+        @apply min-w-0 rounded border;
         background-color: var(--twc-panel);
         border-color: var(--twc-border);
     }
@@ -522,46 +514,77 @@
     }
 
     .macro-item {
-        @apply px-3 py-2 border-b last:border-b-0;
+        @apply min-w-0 px-2 py-2;
+    }
+
+    .macro-list > :not(:last-child) > .macro-item {
+        @apply border-b;
         border-color: var(--twc-border);
     }
 
     .macro-control {
-        @apply flex items-center gap-2 mb-1;
+        @apply mb-1 grid min-w-0 grid-cols-1 items-center gap-1;
     }
 
-    .macro-label {
-        @apply font-medium text-neutral-300 min-w-20 text-[13px];
+    @container macros (min-width: 420px) {
+        .macro-control {
+            grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+            column-gap: 12px;
+        }
     }
 
-    .macro-control input,
-    .macro-control select {
-        @apply flex-1 px-1.5 py-0.5 border text-neutral-300 rounded text-xs;
+    .macro-row-header {
+        @apply flex min-w-0 items-center gap-1;
+    }
+
+    .macro-name,
+    .macro-name-input {
+        @apply min-w-0 flex-1 text-[13px] font-medium text-neutral-300;
+    }
+
+    .macro-name {
+        @apply cursor-pointer truncate;
+    }
+
+    .macro-name-input,
+    .macro-value input:not([type='checkbox'], [type='file']),
+    .macro-value select {
+        @apply w-full min-w-0 rounded border px-1.5 text-xs text-neutral-300;
+        height: var(--macro-field-height);
         background-color: var(--twc-background);
         border-color: var(--twc-border);
     }
 
-    .macro-control input[type='checkbox'] {
-        @apply flex-none w-auto;
-    }
-
-    .macro-control input[type='color'] {
-        @apply w-[30px] h-5 p-0 border-0 rounded;
-    }
-
     .macro-actions {
-        @apply flex gap-1;
+        @apply flex shrink-0 items-center;
     }
 
-    .macro-number-field {
-        @apply relative min-w-0 flex-1;
+    .macro-actions > button {
+        @apply h-6 w-6 justify-center disabled:opacity-50;
     }
 
-    .macro-number-field input {
+    .macro-value {
+        @apply flex min-w-0 items-center;
+        min-height: var(--macro-field-height);
+    }
+
+    .macro-value > :not(input[type='checkbox']) {
         @apply w-full min-w-0;
     }
 
-    .macro-number-field input:has(+ span) {
+    .macro-value select {
+        @apply truncate;
+    }
+
+    .macro-value select[multiple] {
+        @apply h-auto min-h-16 whitespace-normal py-0.5;
+    }
+
+    .macro-number-field {
+        @apply relative;
+    }
+
+    .macro-value .macro-number-field input:has(+ span) {
         @apply pr-11;
     }
 
@@ -569,8 +592,64 @@
         @apply pointer-events-none absolute inset-y-0 right-6 flex items-center text-[11px] text-neutral-400;
     }
 
+    .macro-file-field {
+        @apply flex items-center gap-1.5;
+    }
+
+    .macro-file-trigger {
+        @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5;
+    }
+
+    .macro-file-name {
+        @apply min-w-0 truncate text-[11px] text-neutral-400;
+    }
+
+    .macro-value [data-font-source] {
+        @apply gap-1;
+    }
+
+    .macro-value [data-font-source] > button,
+    .macro-value .macro-file-trigger,
+    .macro-value .color-input-trigger {
+        @apply rounded border px-1.5 py-0 text-xs text-neutral-300;
+        height: var(--macro-field-height);
+        background-color: var(--twc-background);
+        border-color: var(--twc-border);
+    }
+
+    .macro-value [data-font-source] > button:hover:not(:disabled),
+    .macro-value .macro-file-trigger:hover,
+    .macro-value .color-input-trigger:hover {
+        background-color: var(--twc-control2);
+    }
+
+    .macro-value .font-input-weight {
+        @apply w-[68px] max-w-[50%] shrink-0 truncate;
+    }
+
+    @container macros (max-width: 260px) {
+        .macro-value .font-input-source {
+            @apply hidden;
+        }
+    }
+
+    .macro-value .color-input-trigger {
+        @apply gap-1.5;
+    }
+
+    .macro-value .color-input-trigger__swatch {
+        @apply shrink-0;
+        background:
+            linear-gradient(var(--swatch-color), var(--swatch-color)),
+            repeating-conic-gradient(#808080 0% 25%, #bdbdbd 0% 50%) 0 0 / 8px 8px;
+    }
+
+    .macro-value .color-input-trigger__label {
+        @apply min-w-0 truncate tracking-normal tabular-nums;
+    }
+
     .macro-assignments {
-        @apply ml-4 min-w-0 text-[11px] text-neutral-400;
+        @apply min-w-0 text-[11px] text-neutral-400;
     }
 
     .macro-create-dialog,
@@ -1272,6 +1351,7 @@
 
     .color-input-trigger__swatch {
         @apply w-3.5 h-3.5 rounded border border-[#1c1c1c] shadow-inner;
+        background-color: var(--swatch-color);
     }
 
     .color-input-trigger__label {

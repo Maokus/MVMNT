@@ -211,7 +211,9 @@ const FontInput: React.FC<FontInputRowProps> = ({ id, value, schema, disabled, t
                 style={{ fontFamily: `'${parsed.family || 'Inter'}', sans-serif` }}
             >
                 <span className="truncate">{parsed.missing ? `Missing: ${parsed.family}` : parsed.family}</span>
-                <span className="ml-2 text-[9px] uppercase tracking-wide text-neutral-500">{parsed.source}</span>
+                <span className="font-input-source ml-2 text-[9px] uppercase tracking-wide text-neutral-500">
+                    {parsed.source}
+                </span>
             </button>
             <button
                 type="button"
@@ -221,7 +223,7 @@ const FontInput: React.FC<FontInputRowProps> = ({ id, value, schema, disabled, t
                     setWeightOpen((current) => !current);
                     setOpen(false);
                 }}
-                className="w-[108px] rounded border border-neutral-800 bg-neutral-800 px-3 py-2 text-left text-xs text-neutral-100 disabled:opacity-60"
+                className="font-input-weight w-[108px] rounded border border-neutral-800 bg-neutral-800 px-3 py-2 text-left text-xs text-neutral-100 disabled:opacity-60"
             >
                 {parsed.weight || '400'}
                 {parsed.italic ? ' Italic' : ''}

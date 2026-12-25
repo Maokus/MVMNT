@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+    FloatingFocusManager,
     FloatingPortal,
     autoUpdate,
     flip,
@@ -22,6 +23,7 @@ export interface ColorFieldProps {
     schema: any;
     disabled?: boolean;
     title?: string;
+    triggerLabel?: string;
     onChange: (value: string, gesture?: ColorPickerGesture) => void;
     includeAlpha?: boolean;
 }
@@ -53,6 +55,7 @@ export const ColorField: React.FC<ColorFieldProps> = ({
     schema,
     disabled = false,
     title,
+    triggerLabel,
     onChange,
     includeAlpha = false,
 }) => {
@@ -107,6 +110,7 @@ export const ColorField: React.FC<ColorFieldProps> = ({
 
     const currentColor = includeAlpha ? hsvaToHex(pickerColor, true) : hsvaToHex(pickerColor);
     const opacity = Math.round(pickerColor.a * 100);
+    const colorDescription = includeAlpha ? `${currentColor} (${opacity}% opacity)` : currentColor;
 
     return (
         <div className="color-input-wrapper" data-preserve-selection="true">
@@ -118,10 +122,15 @@ export const ColorField: React.FC<ColorFieldProps> = ({
                 disabled={disabled}
                 aria-haspopup="dialog"
                 aria-expanded={isOpen}
-                title={title ?? (includeAlpha ? `${currentColor} (${opacity}% opacity)` : undefined)}
+                aria-label={triggerLabel ? `${triggerLabel}: ${colorDescription}` : undefined}
+                title={title ?? (includeAlpha || triggerLabel ? colorDescription : undefined)}
                 {...getReferenceProps()}
             >
-                <span className="color-input-trigger__swatch" aria-hidden style={{ backgroundColor: currentColor }} />
+                <span
+                    className="color-input-trigger__swatch"
+                    aria-hidden
+                    style={{ '--swatch-color': currentColor } as React.CSSProperties}
+                />
                 <span className="color-input-trigger__label">
                     {includeAlpha ? (
                         <>
@@ -135,15 +144,18 @@ export const ColorField: React.FC<ColorFieldProps> = ({
 
             {!disabled && isOpen && (
                 <FloatingPortal>
-                    <div
-                        ref={refs.setFloating}
-                        style={floatingStyles}
-                        className="color-input-popover"
-                        data-preserve-selection="true"
-                        {...getFloatingProps()}
-                    >
-                        <ColorPicker color={pickerColor} includeAlpha={includeAlpha} onChange={handleColorChange} />
-                    </div>
+                    <FloatingFocusManager context={context} modal={false} initialFocus={-1}>
+                        <div
+                            ref={refs.setFloating}
+                            style={floatingStyles}
+                            className="color-input-popover"
+                            data-preserve-selection="true"
+                            aria-label={triggerLabel ? `Color picker for ${triggerLabel}` : undefined}
+                            {...getFloatingProps()}
+                        >
+                            <ColorPicker color={pickerColor} includeAlpha={includeAlpha} onChange={handleColorChange} />
+                        </div>
+                    </FloatingFocusManager>
                 </FloatingPortal>
             )}
         </div>
