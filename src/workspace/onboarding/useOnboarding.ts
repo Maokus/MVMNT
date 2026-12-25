@@ -11,6 +11,7 @@ import { easyModeTemplates } from '@workspace/templates/easyModeTemplates';
 import { analytics } from '@app/analytics';
 import type { TutorialStepName } from '@app/analytics/contracts';
 import { rememberOnboarding, shouldShowWelcome } from './preferences';
+import { TUTORIAL_MIDI_TRACK_MACRO, TUTORIAL_TITLE_MACRO } from './tutorialMacros';
 
 interface TutorialSession {
     id: number;
@@ -142,7 +143,7 @@ export function useOnboarding({
                         importedMidiTrackIds,
                         midiImported: importedMidiTrackIds.length > 0,
                         midiConnected: importedMidiTrackIds.includes(
-                            String(useSceneStore.getState().macros.byId.MIDITrack?.value)
+                            String(useSceneStore.getState().macros.byId[TUTORIAL_MIDI_TRACK_MACRO]?.value)
                         ),
                         audioImported,
                         saved: false,
@@ -151,11 +152,11 @@ export function useOnboarding({
                 });
             }),
             useSceneStore.subscribe((state, previous) => {
-                const title = state.macros.byId.songTitle?.value;
-                const midiTrackId = state.macros.byId.MIDITrack?.value;
+                const title = state.macros.byId[TUTORIAL_TITLE_MACRO]?.value;
+                const midiTrackId = state.macros.byId[TUTORIAL_MIDI_TRACK_MACRO]?.value;
                 if (
-                    title === previous.macros.byId.songTitle?.value &&
-                    midiTrackId === previous.macros.byId.MIDITrack?.value
+                    title === previous.macros.byId[TUTORIAL_TITLE_MACRO]?.value &&
+                    midiTrackId === previous.macros.byId[TUTORIAL_MIDI_TRACK_MACRO]?.value
                 )
                     return;
                 if (typeof title !== 'string') {
@@ -228,7 +229,7 @@ export function useOnboarding({
             if (!(await applyTemplate(template, 'tutorial'))) return;
             if (!mounted.current) return;
             useTimelineStore.getState().pause();
-            const title = useSceneStore.getState().macros.byId.songTitle?.value;
+            const title = useSceneStore.getState().macros.byId[TUTORIAL_TITLE_MACRO]?.value;
             if (typeof title !== 'string')
                 throw new Error('The tutorial title control is unavailable. Please try again.');
             setSession({

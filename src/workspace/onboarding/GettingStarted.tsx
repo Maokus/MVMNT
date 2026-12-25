@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSceneSelection } from '@context/SceneSelectionContext';
 import { Button } from '@workspace/components/Button';
 import type { TutorialStep } from './useOnboarding';
+import { TUTORIAL_MIDI_TRACK_MACRO, TUTORIAL_TITLE_MACRO } from './tutorialMacros';
 
 interface GettingStartedProps {
     played: boolean;
@@ -105,7 +106,7 @@ export function GettingStarted({
                                 <p className="text-sm font-medium">{edited ? '✓' : '2.'} Make it yours</p>
                                 {played && !edited && (
                                     <p className="mt-1 text-xs leading-5 text-neutral-300">
-                                        Enter your own text in the highlighted songTitle field.
+                                        Enter your own text in the highlighted {TUTORIAL_TITLE_MACRO} field.
                                     </p>
                                 )}
                             </li>
@@ -119,8 +120,8 @@ export function GettingStarted({
                                 )}
                                 {step === 'connect-midi' && (
                                     <p className="mt-1 text-xs leading-5 text-neutral-300">
-                                        Select your imported track in the highlighted MIDITrack field to drive the
-                                        visuals.
+                                        Select your imported track in the highlighted {TUTORIAL_MIDI_TRACK_MACRO} field
+                                        to drive the visuals.
                                     </p>
                                 )}
                             </li>

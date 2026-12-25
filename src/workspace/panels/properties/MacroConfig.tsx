@@ -7,6 +7,7 @@ import { useNumberDrag } from '@workspace/forms/inputs/useNumberDrag';
 import { ColorField } from '@workspace/forms/inputs/ColorField';
 import AssetSelect from '@workspace/forms/inputs/AssetSelect';
 import { Button } from '@workspace/components/Button';
+import { TUTORIAL_MIDI_TRACK_MACRO, TUTORIAL_TITLE_MACRO } from '@workspace/onboarding/tutorialMacros';
 import { MACRO_CREATE_FAILED, MACRO_NAME_REQUIRED, MACRO_RENAME_FAILED } from '@workspace/userMessages';
 import { useMacroAssignments } from '@state/scene';
 import type { MacroOptions } from '@state/scene/macros';
@@ -657,7 +658,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                     return (
                         <input
                             id={`macro-value-${macro.name}`}
-                            data-tutorial-target={macro.name === 'songTitle' ? 'edit-title' : undefined}
+                            data-tutorial-target={macro.name === TUTORIAL_TITLE_MACRO ? 'edit-title' : undefined}
                             aria-label={macro.name}
                             type="text"
                             value={macro.value}
@@ -695,7 +696,7 @@ const MacroConfig: React.FC<MacroConfigProps> = ({ visualizer, showAddButton = t
                 key={macro.name}
                 className="macro-item"
                 data-macro={macro.name}
-                data-tutorial-target={macro.name === 'MIDITrack' ? 'connect-midi' : undefined}
+                data-tutorial-target={macro.name === TUTORIAL_MIDI_TRACK_MACRO ? 'connect-midi' : undefined}
             >
                 <div className="macro-control">
                     <div className="macro-row-header">

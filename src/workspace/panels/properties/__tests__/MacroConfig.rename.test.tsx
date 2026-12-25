@@ -130,8 +130,18 @@ describe('MacroConfig macro name editing', () => {
         expect(screen.queryByRole('textbox', { name: 'Macro name' })).not.toBeInTheDocument();
     });
 
+    it('marks the tutorial MIDI track selector for highlighting', () => {
+        macros.push({ name: 'MIDI Track', type: 'timelineTrackRef', value: null, options: {} } as any);
+        render(<MacroConfig />);
+
+        expect(screen.getByRole('combobox').closest('.macro-item')).toHaveAttribute(
+            'data-tutorial-target',
+            'connect-midi'
+        );
+    });
+
     it('keeps the highlighted song title input outside the drag surface', () => {
-        macros.push({ name: 'songTitle', type: 'string', value: 'Song Title', options: {} } as any);
+        macros.push({ name: 'Song Title', type: 'string', value: 'Song Title', options: {} } as any);
         macroActions.updateValue.mockImplementation((name, value) => {
             const macro = macros.find((candidate) => candidate.name === name);
             if (macro) macro.value = value;
@@ -139,7 +149,7 @@ describe('MacroConfig macro name editing', () => {
         });
         const { rerender } = render(<MacroConfig />);
 
-        const input = screen.getByRole('textbox', { name: 'songTitle' });
+        const input = screen.getByRole('textbox', { name: 'Song Title' });
         expect(input).toHaveAttribute('data-tutorial-target', 'edit-title');
         expect(input.closest('[draggable="true"]')).toBeNull();
         expect(input.closest('.macro-item')?.querySelector('[title="Drag to reorder"]')).toHaveAttribute(
@@ -152,6 +162,6 @@ describe('MacroConfig macro name editing', () => {
         rerender(<MacroConfig />);
         expect(input).toHaveFocus();
         expect(input).toHaveValue('My Song');
-        expect(macroActions.updateValue).toHaveBeenCalledWith('songTitle', 'My Song');
+        expect(macroActions.updateValue).toHaveBeenCalledWith('Song Title', 'My Song');
     });
 });

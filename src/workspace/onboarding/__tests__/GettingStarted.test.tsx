@@ -51,7 +51,7 @@ describe('tutorial checklist', () => {
         await waitFor(() => expect(input.scrollIntoView).toHaveBeenCalledOnce());
         expect(input).toHaveAttribute('data-tutorial-target', 'edit-title');
         expect(playButton).toHaveFocus();
-        expect(screen.getByText('Enter your own text in the highlighted songTitle field.')).toBeVisible();
+        expect(screen.getByText('Enter your own text in the highlighted Song Title field.')).toBeVisible();
         expect(screen.queryByRole('button', { name: 'Show title control' })).not.toBeInTheDocument();
         input.remove();
         playButton.remove();
@@ -69,7 +69,7 @@ describe('tutorial checklist', () => {
         const { rerender } = render(<GettingStarted {...callbacks} played edited step="import-midi" />);
         expect(screen.getByText(/Choose your MIDI file with the highlighted Import files button/)).toBeVisible();
         rerender(<GettingStarted {...callbacks} played edited midiImported step="connect-midi" />);
-        expect(screen.getByText(/Select your imported track/)).toBeVisible();
+        expect(screen.getByText(/Select your imported track in the highlighted MIDI Track field/)).toBeVisible();
         rerender(<GettingStarted {...callbacks} played edited midiImported midiConnected step="import-audio" />);
         expect(
             screen.getByText(/Choose the matching audio file with the highlighted Import files button/)

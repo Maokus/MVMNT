@@ -20,7 +20,7 @@ vi.mock('@workspace/templates/easyModeTemplates', () => ({
 const ready = { ready: true, suppressed: false, renderingVideo: false };
 function editTitle(value: string) {
     act(() => {
-        dispatchSceneCommand({ type: 'updateMacroValue', macroId: 'songTitle', value });
+        dispatchSceneCommand({ type: 'updateMacroValue', macroId: 'Song Title', value });
     });
 }
 function addTrack(id: string, type: 'midi' | 'audio') {
@@ -48,12 +48,12 @@ beforeEach(() => {
     dispatchSceneCommand({ type: 'clearScene', clearMacros: true });
     dispatchSceneCommand({
         type: 'createMacro',
-        macroId: 'songTitle',
+        macroId: 'Song Title',
         definition: { type: 'string', value: 'Song Title' },
     });
     dispatchSceneCommand({
         type: 'createMacro',
-        macroId: 'MIDITrack',
+        macroId: 'MIDI Track',
         definition: { type: 'timelineTrackRef', value: 'tutorial-midi' },
     });
     useTimelineStore.setState({
@@ -181,7 +181,7 @@ describe('tutorial progress', () => {
         addTrack('my-midi', 'midi');
         expect(result.current.session?.midiImported).toBe(true);
         expect(result.current.step).toBe('connect-midi');
-        act(() => dispatchSceneCommand({ type: 'updateMacroValue', macroId: 'MIDITrack', value: 'my-midi' }));
+        act(() => dispatchSceneCommand({ type: 'updateMacroValue', macroId: 'MIDI Track', value: 'my-midi' }));
         expect(result.current.session?.midiConnected).toBe(true);
         addTrack('my-audio', 'audio');
         expect(result.current.session?.audioImported).toBe(true);
@@ -262,7 +262,7 @@ describe('tutorial progress', () => {
         unmount();
         play();
         editTitle('After unmount');
-        expect(useSceneStore.getState().macros.byId.songTitle.value).toBe('After unmount');
+        expect(useSceneStore.getState().macros.byId['Song Title'].value).toBe('After unmount');
         expect(localStorage.getItem('mvmnt_onboarding_v2')).toBe('started');
     });
 });
